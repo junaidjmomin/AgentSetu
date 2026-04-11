@@ -379,17 +379,17 @@ export default function RunPage() {
 
       {needsToolApproval && !toolApprovalGranted && (
         <div className="px-5 py-3 shrink-0" style={{ borderTop: "1px solid #FDE68A", background: "#FFFBEB" }}>
-          <div className="flex items-center justify-between max-w-4xl mx-auto gap-3">
-            <div className="text-xs text-amber-800">
+          <div className="flex items-center gap-3 max-w-4xl mx-auto">
+            <div className="min-w-0 flex-1 text-xs text-amber-800">
               Approve tool access before this agent can use web, API, blockchain, or custom tools.
             </div>
             <Button
               size="sm"
               variant="outline"
               onClick={() => setToolApprovalGranted(true)}
-              className="text-xs h-7 border-amber-300 text-amber-800 hover:bg-amber-100"
+              className="shrink-0 text-xs h-7 border-amber-300 text-amber-800 hover:bg-amber-100"
             >
-              Approve tools
+              Approve
             </Button>
           </div>
         </div>

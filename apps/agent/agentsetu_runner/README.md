@@ -75,7 +75,7 @@ Request body:
       "ask_clarifying_questions": true,
       "refuse_to_guess": false,
       "output_format": "bullets",
-      "max_output_tokens": 512,
+      "max_output_tokens": 2048,
       "temperature": 0.7
     },
     "model_choice": "openai/qwen/qwen-2.5-7b-instruct"
@@ -126,7 +126,7 @@ Policy flags are injected as extra instructions appended to the system prompt.
 | `output_format: "json"` | Output valid JSON only. |
 | `output_format: "bullets"` | Use bullet points. |
 | `temperature` | Passed to LiteLlm `temperature` |
-| `max_output_tokens` | Passed to LiteLlm `max_tokens` |
+| `max_output_tokens` | Passed to LiteLlm `max_tokens` (defaults to `2048`) |
 
 ---
 
@@ -149,6 +149,11 @@ Notes:
   different browser executable path
 - The first run may need you to sign in manually; later runs reuse the same
   profile directory
+- **Agent tool loop:** the model may pass `actions_json` as a JSON **array or
+  object** (not only a string); the runner normalizes that. By default
+  **headed** mode is forced even if the model sends `headless: true`, so a
+  window opens on the machine running `uvicorn`. For true headless (e.g. CI),
+  set environment variable `PLAYWRIGHT_FORCE_HEADLESS=1`.
 
 Example `actions_json`:
 

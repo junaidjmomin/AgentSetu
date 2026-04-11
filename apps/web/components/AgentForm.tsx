@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
-import { AVAILABLE_TOOLS, AgentSpec, BuiltinToolName, DEFAULT_MODEL, MODELS, PolicyToggles, toolLabel } from "@/lib/types"
+import { AVAILABLE_TOOLS, AgentSpec, BuiltinToolName, DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_MODEL, MODELS, PolicyToggles, toolLabel } from "@/lib/types"
 
 // ─── Form state (UI representation of AgentSpec) ──────────────────────────────
 
@@ -30,7 +30,7 @@ export interface FormState {
 export const DEFAULT_FORM: FormState = {
   name: "", description: "", tagsInput: "",
   prompt: "", askClarifying: false, refuseToGuess: false,
-  outputFormat: "plain", temperature: "", maxOutputTokens: "",
+  outputFormat: "plain", temperature: "", maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS.toString(),
   requireToolApproval: false, builtinTools: [],
   toolsCode: "", modelChoice: DEFAULT_MODEL,
 }
@@ -43,7 +43,7 @@ export function formToSpec(f: FormState): AgentSpec {
     refuse_to_guess: f.refuseToGuess,
     output_format: f.outputFormat,
     temperature: parsedTemp !== undefined && !isNaN(parsedTemp) ? parsedTemp : undefined,
-    max_output_tokens: parsedTokens !== undefined && !isNaN(parsedTokens) ? parsedTokens : undefined,
+    max_output_tokens: parsedTokens !== undefined && !isNaN(parsedTokens) ? parsedTokens : DEFAULT_MAX_OUTPUT_TOKENS,
     require_tool_approval: f.requireToolApproval,
   }
   return {
@@ -68,7 +68,7 @@ export function specToForm(spec: AgentSpec): FormState {
     refuseToGuess: spec.policy?.refuse_to_guess ?? false,
     outputFormat: (spec.policy?.output_format as FormState["outputFormat"]) ?? "plain",
     temperature: spec.policy?.temperature?.toString() ?? "",
-    maxOutputTokens: spec.policy?.max_output_tokens?.toString() ?? "",
+    maxOutputTokens: spec.policy?.max_output_tokens?.toString() ?? DEFAULT_MAX_OUTPUT_TOKENS.toString(),
     requireToolApproval: spec.policy?.require_tool_approval ?? false,
     builtinTools: (spec.tools ?? []).map(tool => tool.name),
     toolsCode: spec.tools_code ?? "",
@@ -173,7 +173,7 @@ export function AgentForm({ form, onChange }: AgentFormProps) {
           <Field label="Max output tokens">
             <Input
               type="number" min="1" max="8192"
-              placeholder="512"
+              placeholder={DEFAULT_MAX_OUTPUT_TOKENS.toString()}
               value={form.maxOutputTokens}
               onChange={e => onChange("maxOutputTokens", e.target.value)}
             />

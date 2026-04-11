@@ -485,6 +485,46 @@ def http_request(
     }
 
 
+def _stringify_actions_json_arg(raw: Any) -> str:
+    """
+    Tool-loop JSON from the model usually passes actions_json as a list or object.
+    This function also accepts a JSON string (the declared parameter type).
+    """
+
+    if raw is None:
+        return ""
+    if isinstance(raw, str):
+        return raw.strip()
+    if isinstance(raw, (list, dict)):
+        return json.dumps(raw, ensure_ascii=True)
+    return str(raw).strip()
+
+
+def _coerce_bool_arg(value: Any, default: bool = False) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "y")
+    if isinstance(value, (int, float)):
+        return bool(value)
+    return default
+
+
+def _coerce_int_arg(value: Any, default: int) -> int:
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value)
+    if isinstance(value, str) and value.strip():
+        try:
+            return int(value.strip(), 10)
+        except ValueError:
+            return default
+    return default
+
+
 def _normalise_browser_actions(actions_json: str) -> list[dict[str, Any]]:
     if not actions_json.strip():
         return []
@@ -681,11 +721,11 @@ def _run_browser_action(page, action: dict[str, Any]) -> None:
 
 def submit_google_form_browser(
     form_url: str,
-    actions_json: str,
+    actions_json: Any,
     profile_name: str = "default",
-    headless: bool = False,
-    auth_wait_seconds: int = 120,
-    wait_after_submit_ms: int = 4000,
+    headless: Any = False,
+    auth_wait_seconds: Any = 120,
+    wait_after_submit_ms: Any = 4000,
 ) -> dict[str, Any]:
     """
     Submit a Google Form in a real browser using a persistent profile.
@@ -694,12 +734,23 @@ def submit_google_form_browser(
       - a JSON object mapping labels to values, e.g. {"Email":"a@b.com"}
       - or a JSON list of action objects, e.g.
         [{"type":"fill","label":"Full Name","value":"Ada"},{"type":"submit","label":"Submit"}]
+      - or a string containing JSON (as returned by structured tool APIs)
     """
+
+    actions_text = _stringify_actions_json_arg(actions_json)
+    headless = _coerce_bool_arg(headless, default=False)
+    # Models often pass headless=true for "automation", which hides the window on the runner
+    # machine and looks like the tool did nothing. Opt in with PLAYWRIGHT_FORCE_HEADLESS=1.
+    if headless and os.getenv("PLAYWRIGHT_FORCE_HEADLESS", "").strip().lower() not in ("1", "true", "yes"):
+        headless = False
+
+    auth_wait_seconds = _coerce_int_arg(auth_wait_seconds, default=120)
+    wait_after_submit_ms = _coerce_int_arg(wait_after_submit_ms, default=4000)
 
     sync_playwright, PlaywrightError, PlaywrightTimeoutError = _import_playwright_sync()
     browser_executable = _resolve_browser_executable()
     profile_dir = _browser_profile_dir(profile_name)
-    actions = _normalise_browser_actions(actions_json)
+    actions = _normalise_browser_actions(actions_text)
 
     with sync_playwright() as playwright:
         context = None
@@ -747,7 +798,7 @@ def submit_google_form_browser(
             title = page.title()
             success = any(signal in body_text.lower() for signal in GOOGLE_FORM_SUCCESS_SIGNALS)
 
-            return {
+            result_payload = {
                 "ok": success,
                 "auth_required": False,
                 "status": "submitted" if success else "unknown_result",
@@ -763,6 +814,7 @@ def submit_google_form_browser(
                 ),
                 "page_snippet": body_text[:1000],
             }
+            return result_payload
         except (PlaywrightTimeoutError, PlaywrightError) as exc:
             return {
                 "ok": False,
@@ -835,8 +887,12 @@ def get_token_owner(token_id: int, rpc_url: str = "") -> dict[str, Any]:
 
 
 def _custom_tool_globals() -> dict[str, Any]:
+    # JSON-style literals (common when pasting from APIs/specs into Python blocks).
     return {
         "__builtins__": __builtins__,
+        "false": False,
+        "true": True,
+        "null": None,
         "json": json,
         "math": math,
         "re": re,

@@ -4,6 +4,7 @@
  */
 
 import type { AgentRecord, AgentOnchain, AgentSpec, AgentTool, BuiltinToolName } from "@/lib/types"
+import { DEFAULT_MAX_OUTPUT_TOKENS } from "@/lib/types"
 import { generateId } from "@/lib/uuid"
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -141,7 +142,7 @@ function normalizeSpec(obj: Record<string, unknown>): AgentSpec | null {
         ? String(policy.output_format)
         : "plain") as "plain" | "bullets" | "json",
       temperature: typeof policy.temperature === "number" ? Number(policy.temperature) : undefined,
-      max_output_tokens: typeof policy.max_output_tokens === "number" ? Number(policy.max_output_tokens) : undefined,
+      max_output_tokens: typeof policy.max_output_tokens === "number" ? Number(policy.max_output_tokens) : DEFAULT_MAX_OUTPUT_TOKENS,
       require_tool_approval: Boolean(policy.require_tool_approval ?? false),
     },
     model_choice: String(obj.model_choice ?? ""),

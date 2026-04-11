@@ -12,6 +12,8 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+DEFAULT_MAX_OUTPUT_TOKENS = 2048
+
 
 class PolicyToggles(BaseModel):
     """
@@ -25,7 +27,8 @@ class PolicyToggles(BaseModel):
             request more information rather than guessing.
         output_format: Hint for response shape — "plain" (default), "bullets",
             or "json".
-        max_output_tokens: Optional token limit passed to LiteLlm if supported.
+        max_output_tokens: Token limit passed to LiteLlm if supported.
+            Defaults to 2048.
         temperature: Optional sampling temperature passed to LiteLlm if
             supported.  Range 0.0–2.0.
     """
@@ -33,7 +36,7 @@ class PolicyToggles(BaseModel):
     ask_clarifying_questions: bool = False
     refuse_to_guess: bool = False
     output_format: str = "plain"
-    max_output_tokens: Optional[int] = Field(default=None, ge=1, le=8192)
+    max_output_tokens: Optional[int] = Field(default=DEFAULT_MAX_OUTPUT_TOKENS, ge=1, le=8192)
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     require_tool_approval: bool = False
 

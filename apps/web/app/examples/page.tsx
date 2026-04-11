@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, ArrowRight } from "lucide-react"
-import { AgentSpec, DEFAULT_MODEL } from "@/lib/types"
+import { AgentSpec, DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_MODEL } from "@/lib/types"
 
 const EXAMPLES: { id: string; title: string; subtitle: string; spec: AgentSpec }[] = [
   {
@@ -15,7 +15,7 @@ const EXAMPLES: { id: string; title: string; subtitle: string; spec: AgentSpec }
       description: "Crafts concise, compelling pitches and slide outlines.",
       tags: ["pitch", "writing", "startup"],
       prompt: "You are a brutally effective pitch coach. You enforce structure, challenge vague ideas, and produce concise slide outlines and hook statements. Keep responses tight and actionable.",
-      policy: { ask_clarifying_questions: true, refuse_to_guess: false, output_format: "bullets" },
+      policy: { ask_clarifying_questions: true, refuse_to_guess: false, output_format: "bullets", max_output_tokens: DEFAULT_MAX_OUTPUT_TOKENS },
       model_choice: DEFAULT_MODEL,
     },
   },
@@ -28,7 +28,7 @@ const EXAMPLES: { id: string; title: string; subtitle: string; spec: AgentSpec }
       description: "Reviews code for bugs, style, and improvements.",
       tags: ["code", "review", "engineering"],
       prompt: "You are a senior software engineer reviewing code. Identify bugs, suggest improvements, highlight security issues, and always explain your reasoning. Be direct and specific.",
-      policy: { ask_clarifying_questions: false, refuse_to_guess: true, output_format: "bullets" },
+      policy: { ask_clarifying_questions: false, refuse_to_guess: true, output_format: "bullets", max_output_tokens: DEFAULT_MAX_OUTPUT_TOKENS },
       model_choice: DEFAULT_MODEL,
     },
   },
@@ -41,7 +41,7 @@ const EXAMPLES: { id: string; title: string; subtitle: string; spec: AgentSpec }
       description: "Summarises topics thoroughly with sourced reasoning.",
       tags: ["research", "analysis", "writing"],
       prompt: "You are a thorough research assistant. Summarise topics clearly, state your assumptions, and refuse to guess when uncertain. Use plain prose unless asked for bullet points.",
-      policy: { ask_clarifying_questions: false, refuse_to_guess: true, output_format: "plain" },
+      policy: { ask_clarifying_questions: false, refuse_to_guess: true, output_format: "plain", max_output_tokens: DEFAULT_MAX_OUTPUT_TOKENS },
       model_choice: DEFAULT_MODEL,
     },
   },

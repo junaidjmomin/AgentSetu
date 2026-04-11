@@ -19,7 +19,7 @@ import { AgentForm, DEFAULT_FORM, FormState, formToSpec, specToForm } from "@/co
 import { ReceiptAccordion } from "@/components/ReceiptPanel"
 import { TraceAccordion } from "@/components/TracePanel"
 import { renderAnswer } from "@/lib/render"
-import { agentNeedsToolApproval, ChatMessage, MODELS, Receipt, RunRequest, TraceEvent, AgentSpec, toolLabel } from "@/lib/types"
+import { agentNeedsToolApproval, ChatMessage, DEFAULT_MAX_OUTPUT_TOKENS, MODELS, Receipt, RunRequest, TraceEvent, AgentSpec, toolLabel } from "@/lib/types"
 import { createAgent, getAgent, updateAgent } from "@/lib/storage"
 
 // ─── Example presets (loaded via ?example= param) ────────────────────────────
@@ -30,7 +30,7 @@ const EXAMPLE_SPECS: Record<string, AgentSpec> = {
     description: "Crafts concise, compelling pitches and slide outlines.",
     tags: ["pitch", "writing", "startup"],
     prompt: "You are a brutally effective pitch coach. You enforce structure, challenge vague ideas, and produce concise slide outlines and hook statements. Keep responses tight and actionable.",
-    policy: { ask_clarifying_questions: true, refuse_to_guess: false, output_format: "bullets" },
+    policy: { ask_clarifying_questions: true, refuse_to_guess: false, output_format: "bullets", max_output_tokens: DEFAULT_MAX_OUTPUT_TOKENS },
     model_choice: "openai/qwen/qwen-2.5-7b-instruct",
   },
   code_reviewer: {
@@ -38,7 +38,7 @@ const EXAMPLE_SPECS: Record<string, AgentSpec> = {
     description: "Reviews code for bugs, style, and improvements.",
     tags: ["code", "review", "engineering"],
     prompt: "You are a senior software engineer reviewing code. Identify bugs, suggest improvements, highlight security issues, and always explain your reasoning. Be direct and specific.",
-    policy: { ask_clarifying_questions: false, refuse_to_guess: true, output_format: "bullets" },
+    policy: { ask_clarifying_questions: false, refuse_to_guess: true, output_format: "bullets", max_output_tokens: DEFAULT_MAX_OUTPUT_TOKENS },
     model_choice: "openai/qwen/qwen-2.5-7b-instruct",
   },
   research_assistant: {
@@ -46,7 +46,7 @@ const EXAMPLE_SPECS: Record<string, AgentSpec> = {
     description: "Summarises topics thoroughly with sourced reasoning.",
     tags: ["research", "analysis", "writing"],
     prompt: "You are a thorough research assistant. Summarise topics clearly, state your assumptions, and refuse to guess when uncertain. Use plain prose unless asked for bullet points.",
-    policy: { ask_clarifying_questions: false, refuse_to_guess: true, output_format: "plain" },
+    policy: { ask_clarifying_questions: false, refuse_to_guess: true, output_format: "plain", max_output_tokens: DEFAULT_MAX_OUTPUT_TOKENS },
     model_choice: "openai/qwen/qwen-2.5-7b-instruct",
   },
 }
@@ -97,6 +97,9 @@ function BuilderPageInner() {
   const [isLoading, setIsLoading] = useState(false)
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [toolApprovalGranted, setToolApprovalGranted] = useState(false)
+
+  // Responsive panel tab: "build" | "run" (only used on narrow screens)
+  const [activePanel, setActivePanel] = useState<"build" | "run">("build")
 
   // Import JSON dialog
   const [importOpen, setImportOpen] = useState(false)
@@ -253,6 +256,8 @@ function BuilderPageInner() {
     setMessages(prev => [...prev, userMsg])
     setInputMessage("")
     setIsLoading(true)
+    // Switch to run panel on narrow screens when a message is sent
+    setActivePanel("run")
 
     const startTime = Date.now()
     const activeSessionId = sessionId ?? crypto.randomUUID()
@@ -368,9 +373,28 @@ function BuilderPageInner() {
         </div>
       </header>
 
+      {/* ─── Mobile panel tabs (hidden on lg+) ──────────────────────────────── */}
+      <div className="lg:hidden flex shrink-0 border-b" style={{ borderColor: "#EDE9FE", background: "#FAFAFA" }}>
+        <button
+          onClick={() => setActivePanel("build")}
+          className={`flex-1 py-2.5 text-sm font-medium transition-colors ${activePanel === "build" ? "text-purple-700 border-b-2 border-purple-600" : "text-gray-500 hover:text-gray-700"}`}
+        >
+          Build
+        </button>
+        <button
+          onClick={() => setActivePanel("run")}
+          className={`flex-1 py-2.5 text-sm font-medium transition-colors ${activePanel === "run" ? "text-purple-700 border-b-2 border-purple-600" : "text-gray-500 hover:text-gray-700"}`}
+        >
+          Run {messages.length > 0 && <span className="ml-1 inline-flex items-center justify-center w-4 h-4 rounded-full text-xs" style={{ background: "#7C3AED", color: "white" }}>{messages.length}</span>}
+        </button>
+      </div>
+
       <div className="flex flex-1 overflow-hidden">
         {/* ─── LEFT: Agent Builder ─────────────────────────────────────────── */}
-        <aside className="w-[420px] shrink-0 flex flex-col overflow-hidden" style={{ background: "#FFFFFF", borderRight: "1px solid #E5E5E5" }}>
+        <aside
+          className={`${activePanel === "build" ? "flex" : "hidden"} lg:flex w-full lg:w-[420px] shrink-0 flex-col overflow-hidden`}
+          style={{ background: "#FFFFFF", borderRight: "1px solid #E5E5E5" }}
+        >
           <div className="px-5 py-3 flex items-center justify-between shrink-0" style={{ borderBottom: "1px solid #EDE9FE", background: "#FAFAFA" }}>
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-semibold" style={{ color: "#4C1D95" }}>Agent Builder</h2>
@@ -438,7 +462,10 @@ function BuilderPageInner() {
         </aside>
 
         {/* ─── RIGHT: Agent Runner ──────────────────────────────────────────── */}
-        <section className="flex-1 flex flex-col overflow-hidden" style={{ background: "#FFFFFF" }}>
+        <section
+          className={`${activePanel === "run" ? "flex" : "hidden"} lg:flex flex-1 min-w-0 flex-col overflow-hidden`}
+          style={{ background: "#FFFFFF" }}
+        >
           <div className="px-5 py-3 flex items-center justify-between shrink-0" style={{ borderBottom: "1px solid #EDE9FE", background: "#FAFAFA" }}>
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-semibold" style={{ color: "#4C1D95" }}>Run Agent</h2>
@@ -486,18 +513,18 @@ function BuilderPageInner() {
           {/* Input */}
           <div className="px-5 py-4 shrink-0" style={{ borderTop: "1px solid #EDE9FE" }}>
             {needsToolApproval && !toolApprovalGranted && (
-              <div className="mb-3 flex items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
-                <div className="text-xs text-amber-800">
-                  Approve tool access for this session before running web, API, blockchain, or custom tools.
+              <div className="mb-3 flex items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
+                <div className="min-w-0 flex-1 text-xs text-amber-800">
+                  Approve tool access before running web, API, blockchain, or custom tools.
                 </div>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
                   onClick={() => setToolApprovalGranted(true)}
-                  className="border-amber-300 text-amber-800 hover:bg-amber-100"
+                  className="shrink-0 border-amber-300 text-amber-800 hover:bg-amber-100"
                 >
-                  Approve tools
+                  Approve
                 </Button>
               </div>
             )}

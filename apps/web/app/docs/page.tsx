@@ -45,7 +45,7 @@ export default function DocsPage() {
             ["refuse_to_guess", "boolean", 'Appends: "If unsure, say so explicitly and ask for the required information."'],
             ["output_format", '"plain" | "bullets" | "json"', 'plain: prose. bullets: appends bullet-point instruction. json: appends "output valid JSON only".'],
             ["temperature", "number (0–2)", "Sampling temperature passed to LiteLLM. Lower = more deterministic."],
-            ["max_output_tokens", "number (1–8192)", "Token limit passed to LiteLLM."],
+            ["max_output_tokens", "number (1–8192)", "Token limit passed to LiteLLM. Builder and runtime default to 2048."],
           ]} />
         </DocSection>
 
@@ -61,7 +61,7 @@ export default function DocsPage() {
     "refuse_to_guess": false,
     "output_format": "bullets",
     "temperature": 0.7,
-    "max_output_tokens": 512
+    "max_output_tokens": 2048
   },
   "model_choice": "openai/qwen/qwen-2.5-7b-instruct"
 }`}

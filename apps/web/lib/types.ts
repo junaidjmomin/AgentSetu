@@ -82,6 +82,7 @@ export interface ChatMessage {
   trace?: TraceEvent[]
 }
 
+export const DEFAULT_MAX_OUTPUT_TOKENS = 2048
 export const DEFAULT_MODEL = "openai/qwen/qwen-2.5-7b-instruct"
 export const DEFAULT_MODEL_LABEL = "Qwen 2.5 7B (0G)"
 
@@ -165,7 +166,7 @@ export const DEFAULT_POLICY: PolicyToggles = {
   ask_clarifying_questions: false,
   refuse_to_guess: false,
   output_format: "plain",
-  max_output_tokens: undefined,
+  max_output_tokens: DEFAULT_MAX_OUTPUT_TOKENS,
   temperature: undefined,
   require_tool_approval: false,
 }

@@ -8,11 +8,13 @@ and returns a structured trace of planning/tool activity to the frontend.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import inspect
 import logging
 import os
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 SESSION_HISTORY_KEY = "chat_history"
 MAX_TOOL_STEPS = 8
+MAX_TOOL_RESULT_PROMPT_CHARS = 2048
 
 
 class ToolApprovalRequiredError(RuntimeError):
@@ -159,7 +162,7 @@ def _iso_timestamp(seconds: float) -> str:
     return datetime.fromtimestamp(seconds, tz=timezone.utc).isoformat()
 
 
-def _compact_value(value: Any, *, max_chars: int = 1200) -> Any:
+def _compact_value(value: Any, *, max_chars: int = 2048) -> Any:
     if value is None or isinstance(value, (bool, int, float)):
         return value
     if isinstance(value, str):
@@ -266,7 +269,12 @@ _TOOL_SIGNATURES: dict[str, str] = {
     "search_web": 'search_web(query: str, limit: int = 5, url: str = "") → list  — search web; pass url to search content related to that site',
     "fetch_url": 'fetch_url(url: str, max_chars: int = 2000) → dict  — fetch and clean a webpage (keep max_chars ≤ 2000)',
     "http_request": 'http_request(url: str, method: str = "GET", headers_json: str = "", body_json: str = "") → dict',
-    "submit_google_form_browser": 'submit_google_form_browser(form_url: str, actions_json: str, profile_name: str = "default", headless: bool = False, auth_wait_seconds: int = 120, wait_after_submit_ms: int = 4000) -> dict  — submit a Google Form in a real browser with a persistent profile; actions_json can be {"Email Address":"a@b.com"} or [{"type":"fill","label":"Full Name","value":"Ada","index":0},{"type":"submit","label":"Submit"}]',
+    "submit_google_form_browser": (
+        'submit_google_form_browser(form_url: str, actions_json, profile_name: str = "default", headless: bool = false, auth_wait_seconds: int = 120, wait_after_submit_ms: int = 4000) -> dict  '
+        "— Opens Chrome/Edge on the Python runner machine. Use this for Google Forms (not http_request). "
+        'actions_json: pass a JSON array or object (not only a string), e.g. [{"type":"fill","label":"Full Name","value":"Ada"},{"type":"submit","label":"Submit"}] '
+        "or {\"Email Address\":\"a@b.com\"}. Omit headless or use false so a window is visible."
+    ),
     "get_native_balance": 'get_native_balance(address: str) → dict  — get ETH/native balance of a wallet',
     "get_token_owner": 'get_token_owner(token_id: int) → dict  — get NFT owner from AgentBrain contract',
     "search_saved_agents": 'search_saved_agents(query: str, limit: int = 5) → list  — search local saved agents',
@@ -292,7 +300,13 @@ def _tool_loop_system_prompt(spec: AgentSpec, tool_names: list[str]) -> str:
         'Reply with VALID JSON only — no prose, no markdown, no code fences.',
         'To call a tool: {"thought": "why I need this tool", "action": {"tool": "exact_tool_name", "arguments": {"arg_name": value}}}',
         'When done: {"thought": "summary", "final_answer": "your full response here"}',
-        "Rules: one tool per reply, use only listed tool names and argument names, never invent tool results.",
+        (
+            "STRICT RULES — violating any rule is a critical failure:\n"
+            "1. One tool call per reply, use only listed tool names and argument names.\n"
+            "2. NEVER claim a task is done or report a result until you have received the actual tool output in this conversation.\n"
+            "3. NEVER invent, guess, or fabricate tool results. If you have not called the tool yet, you do not know the result.\n"
+            "4. If a tool is available for the task, you MUST call it. Do not skip it and answer from memory."
+        ),
         output_instruction,
     ])
 
@@ -367,10 +381,28 @@ async def _complete_messages(messages: list[dict[str, str]], spec: AgentSpec) ->
     return str(content or "")
 
 
+def _filter_call_kwargs(func: Any, arguments: dict[str, Any]) -> dict[str, Any]:
+    """Drop unknown keys so LLM JSON does not break **kwargs with TypeError."""
+
+    try:
+        sig = inspect.signature(func)
+    except (TypeError, ValueError):
+        return arguments
+    if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()):
+        return arguments
+    allowed = {name for name in sig.parameters if name != "self"}
+    return {key: value for key, value in arguments.items() if key in allowed}
+
+
 async def _invoke_tool(func: Any, arguments: dict[str, Any]) -> Any:
+    bound = _filter_call_kwargs(func, arguments)
     if inspect.iscoroutinefunction(func):
-        return await func(**arguments)
-    return func(**arguments)
+        return await func(**bound)
+    # Run synchronous tools (e.g. Playwright sync API) in a thread pool so they
+    # don't block the event loop and don't trigger the "Playwright Sync API inside
+    # asyncio loop" error that occurs when sync_playwright() is called from an
+    # async context.
+    return await asyncio.get_event_loop().run_in_executor(None, partial(func, **bound))
 
 
 async def _run_tool_loop(request: RunRequest, session, resolved_tools) -> RunResponse:
@@ -522,8 +554,8 @@ async def _run_tool_loop(request: RunRequest, session, resolved_tools) -> RunRes
             detail={"name": tool_name, "response": _compact_value(result)},
         ))
 
-        # Truncate tool result aggressively so small models don't lose JSON format
-        result_text = json.dumps(result, ensure_ascii=True)[:1500]
+        # Keep a bit more tool context available for browser-backed flows.
+        result_text = json.dumps(result, ensure_ascii=True)[:MAX_TOOL_RESULT_PROMPT_CHARS]
         messages.append({"role": "assistant", "content": raw_text})
         messages.append({
             "role": "user",
