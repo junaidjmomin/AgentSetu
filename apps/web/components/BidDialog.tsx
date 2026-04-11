@@ -11,6 +11,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog"
 import { MARKETPLACE_ABI } from "@/lib/contracts"
+import { APP_CHAIN_ID } from "@/lib/web3"
 
 interface BidDialogProps {
   open: boolean
@@ -18,16 +19,17 @@ interface BidDialogProps {
   onSuccess: () => void
   tokenId: bigint
   marketplaceAddress: `0x${string}`
+  chainId?: number
   minBid: bigint
   currentHighestBid: bigint
 }
 
 export function BidDialog({
   open, onClose, onSuccess,
-  tokenId, marketplaceAddress, minBid, currentHighestBid,
+  tokenId, marketplaceAddress, chainId, minBid, currentHighestBid,
 }: BidDialogProps) {
   const { isConnected } = useAccount()
-  const publicClient = usePublicClient()
+  const publicClient = usePublicClient({ chainId: chainId ?? APP_CHAIN_ID })
   const { writeContractAsync } = useWriteContract()
 
   const [amount, setAmount] = useState("")

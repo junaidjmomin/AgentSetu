@@ -1,106 +1,130 @@
 import { NextRequest, NextResponse } from "next/server"
-import { readAgent, writeAgent, deleteAgentRedis } from "@/lib/storage/redis"
+import { deleteAgent, readAgent, writeAgent } from "@/lib/storage/server"
 import { generateId } from "@/lib/uuid"
 import type { AgentOnchain, AgentRecord, AgentSpec } from "@/lib/types"
 
-type RouteCtx = { params: Promise<{ id: string }> }
+type RouteContext = {
+  params: Promise<{ id: string }>
+}
 
-export async function GET(_req: NextRequest, ctx: RouteCtx) {
-  const { id } = await ctx.params
-  const agent = await readAgent(id)
+type AgentPatchBody = {
+  spec?: AgentSpec
+  duplicate?: boolean
+  toggleFavorite?: boolean
+  incrementRuns?: boolean
+  onchain?: AgentOnchain
+}
+
+async function getId(context: RouteContext): Promise<string> {
+  const { id } = await context.params
+  return id
+}
+
+function duplicateRecord(record: AgentRecord): AgentRecord {
+  const now = new Date().toISOString()
+  return {
+    ...record,
+    id: generateId(),
+    createdAt: now,
+    updatedAt: now,
+    stats: { runs: 0, lastRunAt: null },
+    ui: { ...record.ui, favorite: false },
+    onchain: undefined,
+    lastOutputFormatUsed: undefined,
+  }
+}
+
+export async function GET(_req: NextRequest, context: RouteContext) {
+  const agent = await readAgent(await getId(context))
   if (!agent) {
     return NextResponse.json({ error: "not_found", detail: "Agent not found." }, { status: 404 })
   }
   return NextResponse.json(agent)
 }
 
-/** DELETE returns JSON so client apiFetch can parse the body. */
-export async function DELETE(_req: NextRequest, ctx: RouteCtx) {
-  const { id } = await ctx.params
-  const existed = await deleteAgentRedis(id)
-  if (!existed) {
-    return NextResponse.json({ error: "not_found", detail: "Agent not found." }, { status: 404 })
+export async function PATCH(req: NextRequest, context: RouteContext) {
+  let body: AgentPatchBody
+  try {
+    body = await req.json() as AgentPatchBody
+  } catch {
+    return NextResponse.json(
+      { error: "invalid_request", detail: "Request body must be valid JSON." },
+      { status: 400 }
+    )
   }
-  return NextResponse.json({ ok: true })
-}
 
-export async function PATCH(req: NextRequest, ctx: RouteCtx) {
-  const { id } = await ctx.params
-  const existing = await readAgent(id)
+  const existing = await readAgent(await getId(context))
   if (!existing) {
     return NextResponse.json({ error: "not_found", detail: "Agent not found." }, { status: 404 })
   }
 
-  let body: Record<string, unknown>
-  try {
-    body = await req.json()
-  } catch {
-    return NextResponse.json({ error: "invalid_request", detail: "Request body must be valid JSON." }, { status: 400 })
+  if (body.duplicate) {
+    const copy = duplicateRecord(existing)
+    await writeAgent(copy)
+    return NextResponse.json(copy, { status: 201 })
   }
 
   const now = new Date().toISOString()
+  let updated = existing
+  let changed = false
 
-  if (body.duplicate === true) {
-    const dup: AgentRecord = {
-      id: generateId(),
-      createdAt: now,
+  if (body.spec) {
+    updated = {
+      ...updated,
+      spec: body.spec,
       updatedAt: now,
-      spec: existing.spec,
-      stats: { runs: 0, lastRunAt: null },
-      ui: { favorite: false, colorTag: existing.ui.colorTag },
     }
-    await writeAgent(dup)
-    return NextResponse.json(dup)
+    changed = true
   }
 
-  if (body.toggleFavorite === true) {
-    const updated: AgentRecord = {
-      ...existing,
+  if (body.toggleFavorite) {
+    updated = {
+      ...updated,
       updatedAt: now,
-      ui: { ...existing.ui, favorite: !existing.ui.favorite },
+      ui: {
+        ...updated.ui,
+        favorite: !updated.ui.favorite,
+      },
     }
-    await writeAgent(updated)
-    return NextResponse.json(updated)
+    changed = true
   }
 
-  if (body.incrementRuns === true) {
-    const updated: AgentRecord = {
-      ...existing,
+  if (body.incrementRuns) {
+    updated = {
+      ...updated,
       updatedAt: now,
       stats: {
-        runs: existing.stats.runs + 1,
+        runs: updated.stats.runs + 1,
         lastRunAt: now,
       },
     }
-    await writeAgent(updated)
-    return NextResponse.json(updated)
+    changed = true
   }
 
-  if (body.onchain && typeof body.onchain === "object") {
-    const on = body.onchain as Record<string, unknown>
-    const onchain: AgentOnchain = {
-      tokenId: Number(on.tokenId),
-      chainId: Number(on.chainId),
-      agentBrainAddress: String(on.agentBrainAddress ?? ""),
-    }
-    const updated: AgentRecord = {
-      ...existing,
+  if (body.onchain) {
+    updated = {
+      ...updated,
       updatedAt: now,
-      onchain,
+      onchain: body.onchain,
     }
-    await writeAgent(updated)
-    return NextResponse.json(updated)
+    changed = true
   }
 
-  if (body.spec) {
-    const updated: AgentRecord = {
-      ...existing,
-      updatedAt: now,
-      spec: body.spec as AgentSpec,
-    }
-    await writeAgent(updated)
-    return NextResponse.json(updated)
+  if (!changed) {
+    return NextResponse.json(
+      { error: "invalid_request", detail: "PATCH body did not include a supported update." },
+      { status: 400 }
+    )
   }
 
-  return NextResponse.json({ error: "invalid_request", detail: "No recognized patch operation." }, { status: 400 })
+  await writeAgent(updated)
+  return NextResponse.json(updated)
+}
+
+export async function DELETE(_req: NextRequest, context: RouteContext) {
+  const deleted = await deleteAgent(await getId(context))
+  if (!deleted) {
+    return NextResponse.json({ error: "not_found", detail: "Agent not found." }, { status: 404 })
+  }
+  return NextResponse.json({ ok: true })
 }

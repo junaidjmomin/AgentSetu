@@ -11,6 +11,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog"
 import { BRAIN_ABI, MARKETPLACE_ABI } from "@/lib/contracts"
+import { APP_CHAIN_ID } from "@/lib/web3"
 
 type Step = "idle" | "approving" | "approved" | "listing" | "listed" | "error"
 
@@ -21,15 +22,16 @@ interface ApproveAndListDialogProps {
   tokenId: number
   brainAddress: `0x${string}`
   marketplaceAddress: `0x${string}`
+  chainId: number
   agentName: string
 }
 
 export function ApproveAndListDialog({
   open, onClose, onSuccess,
-  tokenId, brainAddress, marketplaceAddress, agentName,
+  tokenId, brainAddress, marketplaceAddress, chainId, agentName,
 }: ApproveAndListDialogProps) {
   const { address: connectedAddress, isConnected } = useAccount()
-  const publicClient = usePublicClient()
+  const publicClient = usePublicClient({ chainId: chainId ?? APP_CHAIN_ID })
   const { writeContractAsync } = useWriteContract()
 
   const [minBidEth, setMinBidEth] = useState("0")
@@ -44,6 +46,7 @@ export function ApproveAndListDialog({
     abi: BRAIN_ABI,
     functionName: "getApproved",
     args: [tokenIdBig],
+    chainId,
     query: { enabled: open && !!connectedAddress },
   })
 

@@ -126,8 +126,10 @@ def build_agent(spec: AgentSpec) -> LlmAgent:
     if spec.policy.max_output_tokens is not None:
         model_kwargs["max_tokens"] = spec.policy.max_output_tokens
 
+    selected_model = spec.model_choice.strip() or DEFAULT_MODEL
+
     model = LiteLlm(
-        model=DEFAULT_MODEL,
+        model=selected_model,
         api_base=PROXY_BASE_URL,
         api_key=LLM_API_KEY,
         **model_kwargs,

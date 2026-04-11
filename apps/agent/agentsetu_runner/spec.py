@@ -56,8 +56,7 @@ class AgentSpec(BaseModel):
         prompt: The system prompt / instruction for the agent.
         policy: Behavioural toggles that are injected into the system prompt.
         model_choice: Model identifier string from the frontend dropdown.
-            At runtime the service always uses DEFAULT_MODEL; this field is
-            recorded in the trace for auditability.
+            The runner uses this when provided and falls back to DEFAULT_MODEL.
     """
 
     name: str = Field(min_length=1, max_length=128)

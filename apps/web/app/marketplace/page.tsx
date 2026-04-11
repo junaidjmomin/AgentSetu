@@ -9,17 +9,22 @@ import { Button } from "@/components/ui/button"
 import { WalletButton } from "@/components/WalletButton"
 import { ListingCard, type ListingDisplay } from "@/components/ListingCard"
 import { BRAIN_ABI, MARKETPLACE_ABI, getContracts } from "@/lib/contracts"
+import { APP_CHAIN_ID, CHAIN_NAMES } from "@/lib/web3"
 
 export default function MarketplacePage() {
   const contracts = useMemo(() => getContracts(), [])
-  const publicClient = usePublicClient()
+  const publicClient = usePublicClient({ chainId: contracts?.chainId ?? APP_CHAIN_ID })
 
   const [listings, setListings] = useState<ListingDisplay[]>([])
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState("")
 
   const fetchListings = useCallback(async () => {
-    if (!publicClient || !contracts) return
+    if (!contracts) return
+    if (!publicClient) {
+      setErrorMsg(`Could not create a public client for ${CHAIN_NAMES[contracts.chainId] ?? `chain ${contracts.chainId}`}.`)
+      return
+    }
     setLoading(true)
     setErrorMsg("")
 
@@ -27,22 +32,40 @@ export default function MarketplacePage() {
       const mktAddr = contracts.marketplace
       const brainAddr = contracts.agentBrain
 
+      // Use a safe fromBlock for testnets to avoid "RPC Request failed: block range too large" limits.
+      let fromBlock = 0n
+      if (contracts.chainId !== 31337) {
+        try {
+          const currentBlock = await publicClient.getBlockNumber()
+          // Fetch logs from the last ~40,000 blocks (approx 5-6 days) to stay well within 50k RPC limits
+          if (currentBlock > 40000n) {
+            fromBlock = currentBlock - 40000n
+            // Ensure we don't go before our known deployment block on Sepolia
+            if (contracts.chainId === 11155111 && fromBlock < 10630000n) {
+              fromBlock = 10630000n
+            }
+          }
+        } catch (e) {
+          console.warn("Could not fetch block number for fromBlock limitation:", e)
+        }
+      }
+
       // Fetch all event types in parallel
       const [listedLogs, finalizedLogs, cancelledLogs] = await Promise.all([
         publicClient.getLogs({
           address: mktAddr,
           event: parseAbiItem("event Listed(uint256 indexed tokenId, address indexed seller, uint256 minBid)"),
-          fromBlock: 0n, toBlock: "latest",
+          fromBlock, toBlock: "latest",
         }),
         publicClient.getLogs({
           address: mktAddr,
           event: parseAbiItem("event SaleFinalized(uint256 indexed tokenId, address indexed seller, address indexed buyer, uint256 amount)"),
-          fromBlock: 0n, toBlock: "latest",
+          fromBlock, toBlock: "latest",
         }),
         publicClient.getLogs({
           address: mktAddr,
           event: parseAbiItem("event ListingCancelled(uint256 indexed tokenId, address indexed seller)"),
-          fromBlock: 0n, toBlock: "latest",
+          fromBlock, toBlock: "latest",
         }),
       ])
 
@@ -99,7 +122,13 @@ export default function MarketplacePage() {
 
       setListings(displayListings.filter(l => l.active))
     } catch (e: unknown) {
-      setErrorMsg(e instanceof Error ? e.message.split("\n")[0] : "Failed to load listings")
+      const detail = e instanceof Error ? e.message.split("\n")[0] : "Failed to load listings"
+      if (detail === "HTTP request failed.") {
+        const chainLabel = CHAIN_NAMES[contracts.chainId] ?? `chain ${contracts.chainId}`
+        setErrorMsg(`Could not reach the RPC for ${chainLabel}. Check NEXT_PUBLIC_RPC_URL and your active network.`)
+      } else {
+        setErrorMsg(detail)
+      }
     } finally {
       setLoading(false)
     }

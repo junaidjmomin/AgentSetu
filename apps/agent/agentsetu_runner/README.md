@@ -1,7 +1,7 @@
 # agentsetu_runner
 
 FastAPI service that dynamically constructs and runs ADK agents from a full
-`AgentSpec` payload.  Called server-to-server by the Next.js API routes.
+`AgentSpec` payload. Called server-to-server by the Next.js API routes.
 
 ---
 
@@ -21,20 +21,28 @@ All dependencies are already installed in `apps/agent/.venv`:
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `LLM_API_KEY` | Yes | — | 0G API key (`app-sk-...`) |
-| `PROXY_BASE_URL` | No | `https://compute-network-6.integratenetwork.work/v1/proxy` | 0G OpenAI-compat proxy |
-| `DEFAULT_MODEL` | No | `openai/qwen/qwen-2.5-7b-instruct` | Model used at runtime |
+| `LLM_API_KEY` | Yes | - | 0G API key (`app-sk-...`) |
+| `PROXY_BASE_URL` | No | `https://compute-network-6.integratenetwork.work/v1/proxy` | 0G OpenAI-compatible proxy |
+| `DEFAULT_MODEL` | No | `openai/qwen/qwen-2.5-7b-instruct` | Fallback model when `model_choice` is empty |
 
-Set these in `agentsetu/.env` (the service loads it automatically) or export
-them in your shell before starting.
+Set these in the repo-root `.env` file (loaded automatically) or export them
+in your shell before starting.
 
 ---
 
 ## Start
 
+From the repo root:
+
 ```powershell
 cd apps\agent
 .venv\Scripts\uvicorn agentsetu_runner.main:app --port 8001 --reload
+```
+
+If your shell is one directory above the repo, this also works:
+
+```powershell
+arka\apps\agent\.venv\Scripts\python -m uvicorn agentsetu_runner.main:app --port 8001 --reload
 ```
 
 The service starts on **http://127.0.0.1:8001**.
@@ -50,11 +58,9 @@ curl http://localhost:8001/health
 # {"status":"ok"}
 ```
 
----
-
 ### `POST /run`
 
-**Request body:**
+Request body:
 
 ```json
 {
@@ -77,7 +83,7 @@ curl http://localhost:8001/health
 }
 ```
 
-**Response:**
+Response:
 
 ```json
 {
@@ -86,7 +92,7 @@ curl http://localhost:8001/health
 }
 ```
 
-**Validation error response:**
+Validation error response:
 
 ```json
 {
@@ -96,7 +102,7 @@ curl http://localhost:8001/health
 }
 ```
 
-**Internal error response:**
+Internal error response:
 
 ```json
 {
@@ -109,14 +115,13 @@ curl http://localhost:8001/health
 
 ## Policy enforcement
 
-Policy flags are injected as additional instructions appended to the system
-prompt.
+Policy flags are injected as extra instructions appended to the system prompt.
 
 | Flag | Injected instruction |
 |---|---|
-| `ask_clarifying_questions: true` | "Ask up to 2 clarifying questions before answering if needed." |
-| `refuse_to_guess: true` | "If unsure, say so explicitly and ask for required info." |
-| `output_format: "json"` | "Output valid JSON only." |
-| `output_format: "bullets"` | "Use bullet points." |
-| `temperature` | Passed to LiteLlm `temperature` param |
-| `max_output_tokens` | Passed to LiteLlm `max_tokens` param |
+| `ask_clarifying_questions: true` | Ask up to 2 clarifying questions before answering if needed. |
+| `refuse_to_guess: true` | If unsure, say so explicitly and ask for the required info. |
+| `output_format: "json"` | Output valid JSON only. |
+| `output_format: "bullets"` | Use bullet points. |
+| `temperature` | Passed to LiteLlm `temperature` |
+| `max_output_tokens` | Passed to LiteLlm `max_tokens` |

@@ -12,13 +12,14 @@ import { WalletButton } from "@/components/WalletButton"
 import { BRAIN_ABI, getContracts } from "@/lib/contracts"
 import { listAgents, updateOnchain } from "@/lib/storage"
 import type { AgentRecord } from "@/lib/types"
+import { APP_CHAIN_ID } from "@/lib/web3"
 
 type MintState = "idle" | "sending" | "confirming" | "done" | "error"
 
 export default function MintPage() {
   const contracts = useMemo(() => getContracts(), [])
   const { address, isConnected } = useAccount()
-  const publicClient = usePublicClient()
+  const publicClient = usePublicClient({ chainId: contracts?.chainId ?? APP_CHAIN_ID })
   const { writeContractAsync } = useWriteContract()
 
   const [agents, setAgents] = useState<AgentRecord[]>([])
@@ -81,7 +82,7 @@ export default function MintPage() {
         throw new Error("Mint succeeded but could not determine tokenId")
       }
 
-      await updateOnchain(selected.id, tokenId, 31337, contracts.agentBrain)
+      await updateOnchain(selected.id, tokenId, contracts.chainId, contracts.agentBrain)
       setMintedTokenId(tokenId)
       setMintState("done")
       listAgents().then(setAgents)

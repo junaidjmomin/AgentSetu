@@ -1,7 +1,7 @@
 {
-  "chainId": 31337,
-  "agentBrain": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
-  "marketplace": "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
-  "network": "hardhatMainnet",
-  "deployedAt": "2026-02-21T12:54:06.562Z"
+  "chainId": 11155111,
+  "agentBrain": "0x7Dcc52874ba4AAc921f3C6A04b01C9944feB0660",
+  "marketplace": "0x4d67cD18B3C1657186032CD6171C929AE5cC4029",
+  "network": "sepolia",
+  "deployedAt": "2026-04-11T13:27:49.699Z"
 }

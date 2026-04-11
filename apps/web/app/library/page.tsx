@@ -247,6 +247,7 @@ export default function LibraryPage() {
             tokenId={agent.onchain.tokenId}
             brainAddress={contracts.agentBrain}
             marketplaceAddress={contracts.marketplace}
+            chainId={contracts.chainId}
             agentName={agent.spec.name || "Unnamed Agent"}
           />
         )

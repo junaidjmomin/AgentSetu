@@ -1,17 +1,30 @@
 import { NextRequest, NextResponse } from "next/server"
-import { readAgents, writeAgent } from "@/lib/storage/redis"
+import { readAgents, writeAgent } from "@/lib/storage/server"
 import { generateId } from "@/lib/uuid"
 import type { AgentRecord, AgentSpec } from "@/lib/types"
 
-/** GET /api/agents — list all agents */
 export async function GET() {
   const agents = await readAgents()
   return NextResponse.json(agents)
 }
 
-/** POST /api/agents — create a new agent from a spec */
 export async function POST(req: NextRequest) {
-  const body = await req.json() as { spec: AgentSpec }
+  let body: { spec?: AgentSpec }
+  try {
+    body = await req.json() as { spec?: AgentSpec }
+  } catch {
+    return NextResponse.json(
+      { error: "invalid_request", detail: "Request body must be valid JSON." },
+      { status: 400 }
+    )
+  }
+
+  if (!body.spec) {
+    return NextResponse.json(
+      { error: "invalid_request", detail: "Request body must include a spec." },
+      { status: 400 }
+    )
+  }
 
   const now = new Date().toISOString()
   const record: AgentRecord = {

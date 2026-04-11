@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createPublicClient, http, verifyMessage } from "viem"
-import { hardhat } from "viem/chains"
 import { PYTHON_SERVICE_URL } from "@/lib/env"
 import { BRAIN_ABI, getContracts } from "@/lib/contracts"
-import { zerogTestnet } from "@/lib/web3"
+import { defaultRpcUrlForChain, getChainById } from "@/lib/web3"
 
 interface TokenGate {
   tokenId: number
@@ -24,8 +23,8 @@ async function verifyOwnership(gate: TokenGate): Promise<string | null> {
   const contracts = getContracts()
   if (!contracts) return null // contracts not deployed, skip gate
 
-  const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL ?? "http://127.0.0.1:8545"
-  const chain = contracts.chainId === 16602 ? zerogTestnet : hardhat
+  const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL ?? defaultRpcUrlForChain(contracts.chainId)
+  const chain = getChainById(contracts.chainId)
 
   const client = createPublicClient({
     chain,

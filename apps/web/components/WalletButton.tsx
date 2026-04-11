@@ -4,23 +4,17 @@ import { useAccount, useConnect, useDisconnect } from "wagmi"
 import { injected } from "wagmi/connectors"
 import { Wallet, AlertTriangle, LogOut } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { SUPPORTED_CHAIN_IDS } from "@/lib/web3"
-
-const CHAIN_NAMES: Record<number, string> = {
-  31337: "Localhost 31337",
-  16602: "0G Galileo Testnet",
-}
+import { APP_CHAIN_ID, CHAIN_NAMES, SUPPORTED_CHAIN_IDS } from "@/lib/web3"
 
 export function WalletButton() {
   const { address, isConnected, chain } = useAccount()
   const { connect, isPending: isConnecting } = useConnect()
   const { disconnect } = useDisconnect()
 
-  const configuredChainId = Number(process.env.NEXT_PUBLIC_CHAIN_ID ?? 31337)
-  const onCorrectChain = chain?.id === configuredChainId
+  const onCorrectChain = chain?.id === APP_CHAIN_ID
 
   if (isConnected && !onCorrectChain) {
-    const expected = CHAIN_NAMES[configuredChainId] ?? `Chain ${configuredChainId}`
+    const expected = CHAIN_NAMES[APP_CHAIN_ID] ?? `Chain ${APP_CHAIN_ID}`
     return (
       <div className="flex items-center gap-2 px-3 py-1.5 rounded-md border border-amber-200 bg-amber-50 text-xs text-amber-700">
         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
