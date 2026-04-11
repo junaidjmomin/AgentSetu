@@ -152,8 +152,20 @@ def read_saved_agent(agent_id: str) -> dict[str, Any]:
     return {"error": f"Agent '{agent_id}' was not found in local storage."}
 
 
-def search_web(query: str, limit: int = 5) -> list[dict[str, str]]:
-    """Search the web using multiple fallback engines. Returns list of {title, url}."""
+def search_web(query: str, limit: int = 5, url: str = "") -> list[dict[str, str]]:
+    """
+    Search the web for current information. Returns list of {title, url}.
+    query: what to search for (required)
+    url: if provided, searches for content related to this URL/domain instead
+    limit: max results (default 5)
+    """
+    # If caller passed a url, convert it to a domain-based query
+    if url and not query.strip():
+        parsed = urlparse(url)
+        query = parsed.netloc.replace("www.", "") + " " + parsed.path.replace("/", " ")
+    elif url:
+        parsed = urlparse(url)
+        query = query + " " + parsed.netloc.replace("www.", "")
 
     cap = max(1, min(limit, 8))
 
@@ -187,7 +199,7 @@ def search_web(query: str, limit: int = 5) -> list[dict[str, str]]:
     except Exception:
         pass
 
-    # --- Fallback: HackerNews search via Algolia ---
+    # --- Fallback 1: HackerNews Algolia (stories only) ---
     try:
         hn_resp = requests.get(
             f"https://hn.algolia.com/api/v1/search?query={quote(query)}&tags=story&hitsPerPage={cap}",
@@ -198,9 +210,44 @@ def search_web(query: str, limit: int = 5) -> list[dict[str, str]]:
             results = []
             for hit in hits:
                 title = hit.get("title", "").strip()
-                url = hit.get("url") or f"https://news.ycombinator.com/item?id={hit.get('objectID', '')}"
+                hit_url = hit.get("url") or f"https://news.ycombinator.com/item?id={hit.get('objectID', '')}"
                 if title:
-                    results.append({"title": title, "url": url})
+                    results.append({"title": title, "url": hit_url})
+            if results:
+                return results
+    except Exception:
+        pass
+
+    # --- Fallback 2: HackerNews Algolia broader (no tags filter) ---
+    try:
+        hn_resp2 = requests.get(
+            f"https://hn.algolia.com/api/v1/search_by_date?query={quote(query)}&hitsPerPage={cap}",
+            timeout=REQUEST_TIMEOUT_SECONDS,
+        )
+        if hn_resp2.status_code == 200:
+            hits = hn_resp2.json().get("hits", [])
+            results = []
+            for hit in hits:
+                title = (hit.get("title") or hit.get("story_title") or hit.get("comment_text", "")[:80]).strip()
+                hit_url = hit.get("url") or f"https://news.ycombinator.com/item?id={hit.get('objectID', '')}"
+                if title:
+                    results.append({"title": title, "url": hit_url})
+            if results:
+                return results
+    except Exception:
+        pass
+
+    # --- Fallback 3: Wikipedia search (always works for general topics) ---
+    try:
+        wiki_resp = requests.get(
+            f"https://en.wikipedia.org/w/api.php?action=opensearch&search={quote(query)}&limit={cap}&format=json",
+            timeout=REQUEST_TIMEOUT_SECONDS,
+        )
+        if wiki_resp.status_code == 200:
+            data = wiki_resp.json()
+            titles = data[1] if len(data) > 1 else []
+            urls = data[3] if len(data) > 3 else []
+            results = [{"title": t, "url": u} for t, u in zip(titles, urls) if t]
             if results:
                 return results
     except Exception:

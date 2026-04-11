@@ -263,7 +263,7 @@ async def _get_or_create_session(session_id: str):
 
 
 _TOOL_SIGNATURES: dict[str, str] = {
-    "search_web": 'search_web(query: str, limit: int = 5) → list  — search public web results',
+    "search_web": 'search_web(query: str, limit: int = 5, url: str = "") → list  — search web; pass url to search content related to that site',
     "fetch_url": 'fetch_url(url: str, max_chars: int = 2000) → dict  — fetch and clean a webpage (keep max_chars ≤ 2000)',
     "http_request": 'http_request(url: str, method: str = "GET", headers_json: str = "", body_json: str = "") → dict',
     "get_native_balance": 'get_native_balance(address: str) → dict  — get ETH/native balance of a wallet',
