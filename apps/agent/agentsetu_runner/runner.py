@@ -17,6 +17,7 @@ import logging
 import os
 from pathlib import Path
 
+import litellm
 from google.adk.agents import LlmAgent
 from google.adk.models.lite_llm import LiteLlm
 from google.adk.runners import Runner
@@ -29,36 +30,44 @@ logger = logging.getLogger(__name__)
 
 # ─── Environment / constants ─────────────────────────────────────────────────
 
-_ENV_LOADED = False
+def _load_env() -> None:
+    """Load .env from repo root — robust BOM-safe manual parser."""
+    # Try several candidate paths: parents[3], parents[2], cwd, cwd parents
+    candidates = [
+        Path(__file__).resolve().parents[3] / ".env",
+        Path(__file__).resolve().parents[2] / ".env",
+        Path(__file__).resolve().parents[1] / ".env",
+        Path(__file__).resolve().parent / ".env",
+        Path.cwd() / ".env",
+        Path.cwd().parent / ".env",
+        Path.cwd().parent.parent / ".env",
+    ]
+    env_path = None
+    for c in candidates:
+        if c.exists():
+            try:
+                text = c.read_text(encoding="utf-8-sig")
+                if "LLM_API_KEY" in text:
+                    env_path = c
+                    break
+            except Exception:
+                continue
 
-
-def _load_env_file() -> None:
-    """
-    Load .env from the project root (agentsetu/.env) into os.environ.
-    Only keys not already set are written, so shell env vars take precedence.
-    Idempotent — safe to call multiple times.
-    """
-    global _ENV_LOADED
-    if _ENV_LOADED:
+    if env_path is None:
         return
-    _ENV_LOADED = True
 
-    env_path = Path(__file__).resolve().parents[3] / ".env"
-    if not env_path.exists():
-        return
-
-    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+    for raw_line in env_path.read_text(encoding="utf-8-sig").splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
         key = key.strip()
         value = value.strip().strip('"').strip("'")
-        if key and key not in os.environ:
-            os.environ[key] = value
+        if key:
+            os.environ[key] = value  # always override to ensure vars are set
 
 
-_load_env_file()
+_load_env()
 
 PROXY_BASE_URL: str = os.getenv(
     "PROXY_BASE_URL",
@@ -69,6 +78,13 @@ DEFAULT_MODEL: str = os.getenv(
     "DEFAULT_MODEL",
     "openai/qwen/qwen-2.5-7b-instruct",
 )
+
+# Set API key on litellm module directly (most reliable method across all providers)
+if LLM_API_KEY:
+    os.environ["OPENAI_API_KEY"] = LLM_API_KEY
+    os.environ["LLM_API_KEY"] = LLM_API_KEY
+    litellm.api_key = LLM_API_KEY
+    litellm.openai_key = LLM_API_KEY
 
 # ─── Prompt augmentation ─────────────────────────────────────────────────────
 

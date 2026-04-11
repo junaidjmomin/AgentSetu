@@ -62,11 +62,27 @@ async def global_exception_handler(request: Request, exc: Exception) -> JSONResp
 
 @app.get("/health", summary="Liveness check")
 async def health() -> dict[str, str]:
-    """
-    Returns {"status": "ok"} when the service is running.
-    Used by load balancers and the Next.js startup check.
-    """
     return {"status": "ok"}
+
+
+@app.get("/debug-env")
+async def debug_env() -> dict:
+    import os, litellm as ll
+    from pathlib import Path
+    from agentsetu_runner import runner as r
+    runner_file = Path(r.__file__).resolve()
+    candidates = [runner_file.parents[i] / ".env" for i in range(5)]
+    cwd_env = Path.cwd() / ".env"
+    found = {str(p): p.exists() for p in candidates + [cwd_env]}
+    return {
+        "OPENAI_API_KEY_set": bool(os.getenv("OPENAI_API_KEY")),
+        "LLM_API_KEY_set": bool(os.getenv("LLM_API_KEY")),
+        "LLM_KEY_prefix": (os.getenv("LLM_API_KEY") or "")[:12],
+        "litellm_api_key_set": bool(ll.api_key),
+        "runner_file": str(runner_file),
+        "cwd": str(Path.cwd()),
+        "env_candidates": found,
+    }
 
 
 @app.post(
