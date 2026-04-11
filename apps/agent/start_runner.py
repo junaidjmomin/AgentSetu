@@ -45,4 +45,4 @@ print(f"[start_runner] Model : {model}")
 
 # ── Start uvicorn ─────────────────────────────────────────────────────────────
 import uvicorn
-uvicorn.run("agentsetu_runner.main:app", host="127.0.0.1", port=8005, reload=False)
+uvicorn.run("agentsetu_runner.main:app", host="127.0.0.1", port=8006, reload=False)
