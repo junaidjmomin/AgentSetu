@@ -83,16 +83,22 @@ export default function LibraryPage() {
   }
 
   return (
-    <div className="flex flex-col h-screen bg-white overflow-hidden">
+    <div className="flex flex-col h-screen overflow-hidden" style={{ background: "#FAFAFA" }}>
       {/* Header */}
-      <header className="h-14 border-b border-gray-200 flex items-center justify-between px-6 shrink-0">
-        <Link href="/" className="font-semibold text-gray-900 tracking-tight hover:text-gray-600 transition-colors">
+      <header
+        className="h-14 flex items-center justify-between px-6 shrink-0"
+        style={{
+          background: "linear-gradient(135deg, #4C1D95 0%, #7C3AED 60%, #A855F7 100%)",
+          borderBottom: "1px solid rgba(139,92,246,0.3)",
+        }}
+      >
+        <Link href="/" className="font-semibold text-white tracking-tight hover:text-purple-200 transition-colors">
           AgentSetu
         </Link>
-        <nav className="flex items-center gap-4 text-sm text-gray-500">
-          <Link href="/library" className="text-gray-900 font-medium">Library</Link>
-          <Link href="/builder" className="hover:text-gray-900 transition-colors">Builder</Link>
-          <Link href="/marketplace" className="hover:text-gray-900 transition-colors">Marketplace</Link>
+        <nav className="flex items-center gap-4 text-sm">
+          <Link href="/library" className="text-white font-medium">Library</Link>
+          <Link href="/builder" className="text-purple-200 hover:text-white transition-colors">Builder</Link>
+          <Link href="/marketplace" className="text-purple-200 hover:text-white transition-colors">Marketplace</Link>
         </nav>
         <WalletButton />
       </header>
@@ -103,17 +109,17 @@ export default function LibraryPage() {
           {/* Page header */}
           <div className="flex items-center justify-between mb-6">
             <div>
-              <h1 className="text-xl font-semibold text-gray-900">Agent Library</h1>
+              <h1 className="text-xl font-semibold" style={{ color: "#4C1D95" }}>Agent Library</h1>
               <p className="text-sm text-gray-500 mt-0.5">{agents.length} saved agent{agents.length !== 1 ? "s" : ""}</p>
             </div>
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+              <Button variant="outline" size="sm" onClick={() => setImportOpen(true)} className="border-purple-200 text-purple-700 hover:bg-purple-50">
                 <Upload className="w-3.5 h-3.5 mr-1.5" /> Import
               </Button>
-              <Button variant="outline" size="sm" asChild>
+              <Button variant="outline" size="sm" asChild className="border-purple-200 text-purple-700 hover:bg-purple-50">
                 <Link href="/mint"><Cpu className="w-3.5 h-3.5 mr-1.5" /> Mint NFT</Link>
               </Button>
-              <Button size="sm" className="bg-gray-900 hover:bg-gray-700 text-white" asChild>
+              <Button size="sm" className="text-white" style={{ background: "#7C3AED" }} asChild>
                 <Link href="/builder">
                   <Plus className="w-3.5 h-3.5 mr-1.5" /> New Agent
                 </Link>
@@ -129,7 +135,7 @@ export default function LibraryPage() {
                 placeholder="Search by name, description, or tag…"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                className="pl-8 h-8 text-sm"
+                className="pl-8 h-8 text-sm focus:border-purple-400 focus:ring-purple-400"
               />
             </div>
 
@@ -137,9 +143,10 @@ export default function LibraryPage() {
               onClick={() => setFavOnly(v => !v)}
               className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border transition-colors ${
                 favOnly
-                  ? "bg-gray-900 text-white border-gray-900"
-                  : "bg-white text-gray-600 border-gray-200 hover:border-gray-400"
+                  ? "text-white border-purple-700"
+                  : "bg-white text-gray-600 border-gray-200 hover:border-purple-400"
               }`}
+              style={favOnly ? { background: "#7C3AED" } : undefined}
             >
               <Star className="w-3 h-3" /> Favorites
             </button>
@@ -159,7 +166,7 @@ export default function LibraryPage() {
             </div>
           </div>
 
-          <Separator className="mb-6" />
+          <Separator className="mb-6" style={{ background: "#EDE9FE" }} />
 
           {/* Grid */}
           {filtered.length === 0 ? (
@@ -181,14 +188,14 @@ export default function LibraryPage() {
                   <div className="px-3 pb-3 -mt-1 flex items-center gap-2 flex-wrap">
                     {agent.onchain ? (
                       <>
-                        <Badge variant="secondary" className="text-xs gap-1 shrink-0">
+                        <Badge variant="secondary" className="text-xs gap-1 shrink-0 bg-purple-100 text-purple-700">
                           <Cpu className="w-2.5 h-2.5" /> Token #{agent.onchain.tokenId}
                         </Badge>
                         {contracts && (
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-6 text-xs px-2 gap-1 shrink-0"
+                            className="h-6 text-xs px-2 gap-1 shrink-0 border-purple-200 text-purple-700 hover:bg-purple-50"
                             onClick={() => setListAgentId(agent.id)}
                           >
                             <Store className="w-3 h-3" /> List
@@ -197,7 +204,7 @@ export default function LibraryPage() {
                       </>
                     ) : (
                       contracts && (
-                        <Link href="/mint" className="text-xs text-gray-400 hover:text-gray-700 transition-colors">
+                        <Link href="/mint" className="text-xs text-purple-500 hover:text-purple-700 transition-colors">
                           Mint NFT →
                         </Link>
                       )
@@ -253,8 +260,8 @@ export default function LibraryPage() {
 function EmptyState({ hasSearch }: { hasSearch: boolean }) {
   return (
     <div className="flex flex-col items-center justify-center py-24 text-center gap-4">
-      <div className="w-14 h-14 rounded-full bg-gray-100 flex items-center justify-center">
-        <Bot className="w-6 h-6 text-gray-400" />
+      <div className="w-14 h-14 rounded-full flex items-center justify-center" style={{ background: "#F3E8FF" }}>
+        <Bot className="w-6 h-6" style={{ color: "#7C3AED" }} />
       </div>
       {hasSearch ? (
         <>
@@ -265,7 +272,7 @@ function EmptyState({ hasSearch }: { hasSearch: boolean }) {
         <>
           <p className="text-sm font-medium text-gray-700">No agents saved yet</p>
           <p className="text-xs text-gray-400">Create your first agent in the Builder.</p>
-          <Button size="sm" className="mt-2 bg-gray-900 hover:bg-gray-700 text-white" asChild>
+          <Button size="sm" className="mt-2 text-white" style={{ background: "#7C3AED" }} asChild>
             <Link href="/builder"><Plus className="w-3.5 h-3.5 mr-1.5" /> New Agent</Link>
           </Button>
         </>

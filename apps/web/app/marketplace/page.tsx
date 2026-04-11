@@ -108,15 +108,21 @@ export default function MarketplacePage() {
   useEffect(() => { fetchListings() }, [fetchListings])
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="min-h-screen flex flex-col" style={{ background: "#FAFAFA" }}>
       {/* Header */}
-      <header className="h-14 border-b border-gray-200 flex items-center justify-between px-6 shrink-0">
+      <header
+        className="h-14 flex items-center justify-between px-6 shrink-0"
+        style={{
+          background: "linear-gradient(135deg, #4C1D95 0%, #7C3AED 60%, #A855F7 100%)",
+          borderBottom: "1px solid rgba(139,92,246,0.3)",
+        }}
+      >
         <div className="flex items-center gap-3">
-          <Link href="/" className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-900 transition-colors">
+          <Link href="/" className="flex items-center gap-1.5 text-xs text-purple-200 hover:text-white transition-colors">
             <ArrowLeft className="w-3.5 h-3.5" /> Home
           </Link>
-          <span className="text-gray-300">/</span>
-          <span className="text-sm font-semibold text-gray-900">Marketplace</span>
+          <span className="text-purple-300">/</span>
+          <span className="text-sm font-semibold text-white">Marketplace</span>
         </div>
         <WalletButton />
       </header>
@@ -125,19 +131,19 @@ export default function MarketplacePage() {
         {/* Page header */}
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="text-xl font-semibold text-gray-900">Agent Marketplace</h1>
+            <h1 className="text-xl font-semibold" style={{ color: "#4C1D95" }}>Agent Marketplace</h1>
             <p className="text-sm text-gray-500 mt-0.5">
               {loading ? "Loading listings…" : `${listings.length} active listing${listings.length !== 1 ? "s" : ""}`}
             </p>
           </div>
-          <Button variant="outline" size="sm" onClick={fetchListings} disabled={loading}>
+          <Button variant="outline" size="sm" onClick={fetchListings} disabled={loading} className="border-purple-200 text-purple-700 hover:bg-purple-50">
             {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Refresh"}
           </Button>
         </div>
 
         {/* Not deployed */}
         {!contracts && (
-          <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-700">
+          <div className="rounded-md px-4 py-3 text-xs" style={{ border: "1px solid #E9D5FF", background: "#F3E8FF", color: "#7C3AED" }}>
             Contracts not deployed. Run <code className="font-mono">scripts/deploy.ts</code> then restart.
           </div>
         )}
@@ -151,7 +157,7 @@ export default function MarketplacePage() {
 
         {/* Loading */}
         {loading && (
-          <div className="flex items-center justify-center py-24 gap-2 text-sm text-gray-400">
+          <div className="flex items-center justify-center py-24 gap-2 text-sm" style={{ color: "#7C3AED" }}>
             <Loader2 className="w-5 h-5 animate-spin" /> Loading listings…
           </div>
         )}
@@ -159,12 +165,12 @@ export default function MarketplacePage() {
         {/* Empty */}
         {!loading && !errorMsg && contracts && listings.length === 0 && (
           <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
-            <div className="w-14 h-14 rounded-full bg-gray-100 flex items-center justify-center">
-              <Store className="w-6 h-6 text-gray-400" />
+            <div className="w-14 h-14 rounded-full flex items-center justify-center" style={{ background: "#F3E8FF" }}>
+              <Store className="w-6 h-6" style={{ color: "#7C3AED" }} />
             </div>
             <p className="text-sm font-medium text-gray-700">No active listings</p>
             <p className="text-xs text-gray-400">Mint an agent and list it for sale from the Library.</p>
-            <Button size="sm" variant="outline" asChild>
+            <Button size="sm" variant="outline" asChild className="border-purple-200 text-purple-700 hover:bg-purple-50">
               <Link href="/library">Go to Library</Link>
             </Button>
           </div>

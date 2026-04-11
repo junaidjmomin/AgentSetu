@@ -5,6 +5,58 @@ import { useEffect, useRef, useState } from "react"
 import { ArrowRight, ArrowUpRight, BookOpen, Github, ChevronRight } from "lucide-react"
 import Navbar from "@/components/Navbar"
 
+/* ─── Count-Up Animation Component ─── */
+function CountUpNumber({ target, inView }: { target: string; inView: boolean }) {
+  const [display, setDisplay] = useState("0")
+
+  useEffect(() => {
+    if (!inView) return
+    if (target === "∞") { setDisplay("∞"); return }
+
+    const match = target.match(/^(\d+(?:\.\d+)?)(.*)$/)
+    if (!match) { setDisplay(target); return }
+
+    const num = parseFloat(match[1])
+    const suffix = match[2]
+    const duration = 1600
+    let startTime: number | null = null
+
+    const animate = (t: number) => {
+      if (!startTime) startTime = t
+      const progress = Math.min((t - startTime) / duration, 1)
+      const eased = 1 - Math.pow(1 - progress, 3)
+      setDisplay(Math.floor(eased * num) + suffix)
+      if (progress < 1) requestAnimationFrame(animate)
+    }
+
+    requestAnimationFrame(animate)
+  }, [inView, target])
+
+  return <>{display}</>
+}
+
+/* ─── Hero Network Graph Data ─── */
+const networkNodes = [
+  { cx: 920, cy: 85, r: 3.5, dur: 4.2, delay: 0 },
+  { cx: 1060, cy: 145, r: 2.5, dur: 5.5, delay: 0.8 },
+  { cx: 1210, cy: 65, r: 3, dur: 6.1, delay: 1.6 },
+  { cx: 1310, cy: 185, r: 2.5, dur: 4.8, delay: 0.3 },
+  { cx: 960, cy: 210, r: 2, dur: 7.2, delay: 2.1 },
+  { cx: 1155, cy: 255, r: 3, dur: 5.3, delay: 1.1 },
+  { cx: 810, cy: 160, r: 2, dur: 6.4, delay: 0.6 },
+  { cx: 1390, cy: 110, r: 2.5, dur: 4.1, delay: 2.6 },
+  { cx: 110, cy: 55, r: 1.8, dur: 8.0, delay: 1.0 },
+  { cx: 270, cy: 35, r: 2, dur: 5.2, delay: 3.0 },
+  { cx: 430, cy: 75, r: 1.8, dur: 7.0, delay: 0.5 },
+  { cx: 1100, cy: 320, r: 2, dur: 6.8, delay: 1.8 },
+]
+const networkLines = [
+  [920, 85, 1060, 145], [1060, 145, 1210, 65], [1060, 145, 1310, 185],
+  [1210, 65, 1390, 110], [1310, 185, 1155, 255], [960, 210, 1155, 255],
+  [810, 160, 960, 210], [810, 160, 920, 85], [110, 55, 270, 35],
+  [270, 35, 430, 75], [1060, 145, 960, 210],
+]
+
 /* ─── Intersection Observer Hook ─── */
 function useInView(threshold = 0.15) {
   const ref = useRef<HTMLDivElement>(null)
@@ -159,14 +211,22 @@ export default function LandingPage() {
                 <stop offset="100%" stopColor="#312E81" />
               </linearGradient>
             </defs>
-            {/* Far hills */}
-            <path d="M0,200 Q200,100 400,180 Q600,260 800,140 Q1000,60 1200,160 Q1350,220 1440,180 L1440,600 L0,600 Z" fill="url(#hill1)" opacity="0.6" />
-            {/* Mid hills */}
-            <path d="M0,300 Q180,200 360,280 Q540,380 720,240 Q900,160 1080,290 Q1260,360 1440,260 L1440,600 L0,600 Z" fill="url(#hill2)" opacity="0.8" />
-            {/* Front hills */}
-            <path d="M0,380 Q240,300 480,360 Q720,440 960,340 Q1200,280 1440,350 L1440,600 L0,600 Z" fill="url(#hill3)" />
-            {/* Water reflection */}
-            <path d="M0,480 Q360,450 720,470 Q1080,490 1440,460 L1440,600 L0,600 Z" fill="url(#water)" opacity="0.7" />
+            {/* Far hills — slow bob */}
+            <g style={{ animation: "wave-bob-1 11s ease-in-out infinite" }}>
+              <path d="M0,200 Q200,100 400,180 Q600,260 800,140 Q1000,60 1200,160 Q1350,220 1440,180 L1440,600 L0,600 Z" fill="url(#hill1)" opacity="0.6" />
+            </g>
+            {/* Mid hills — offset timing */}
+            <g style={{ animation: "wave-bob-2 8.5s ease-in-out 1.2s infinite" }}>
+              <path d="M0,300 Q180,200 360,280 Q540,380 720,240 Q900,160 1080,290 Q1260,360 1440,260 L1440,600 L0,600 Z" fill="url(#hill2)" opacity="0.8" />
+            </g>
+            {/* Front hills — slowest */}
+            <g style={{ animation: "wave-bob-3 13s ease-in-out 2.5s infinite" }}>
+              <path d="M0,380 Q240,300 480,360 Q720,440 960,340 Q1200,280 1440,350 L1440,600 L0,600 Z" fill="url(#hill3)" />
+            </g>
+            {/* Water reflection — reverse drift */}
+            <g style={{ animation: "wave-bob-2 6.5s ease-in-out 0.7s infinite reverse" }}>
+              <path d="M0,480 Q360,450 720,470 Q1080,490 1440,460 L1440,600 L0,600 Z" fill="url(#water)" opacity="0.7" />
+            </g>
             {/* Shimmer lines on water */}
             <line x1="100" y1="510" x2="400" y2="505" stroke="rgba(255,255,255,0.12)" strokeWidth="1" />
             <line x1="500" y1="520" x2="900" y2="515" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
@@ -184,6 +244,7 @@ export default function LandingPage() {
             background: "radial-gradient(circle, rgba(232,121,249,0.15) 0%, transparent 70%)",
             filter: "blur(60px)",
             zIndex: 0,
+            animation: "orb-breathe 12s ease-in-out infinite",
           }} />
           <div style={{
             position: "absolute",
@@ -195,7 +256,43 @@ export default function LandingPage() {
             background: "radial-gradient(circle, rgba(139,92,246,0.12) 0%, transparent 70%)",
             filter: "blur(50px)",
             zIndex: 0,
+            animation: "orb-breathe-alt 14s ease-in-out infinite",
           }} />
+
+          {/* ── Blockchain network graph overlay ── */}
+          <svg
+            viewBox="0 0 1440 500"
+            preserveAspectRatio="xMidYMid slice"
+            style={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "58%",
+              top: 0,
+              zIndex: 2,
+              pointerEvents: "none",
+            }}
+          >
+            {/* Connection lines */}
+            {networkLines.map(([x1, y1, x2, y2], i) => (
+              <line
+                key={i}
+                x1={x1} y1={y1} x2={x2} y2={y2}
+                stroke="rgba(168,85,247,0.22)"
+                strokeWidth="0.9"
+                style={{ animation: `node-line-pulse ${3.5 + (i % 4) * 0.8}s ease-in-out ${(i % 5) * 0.6}s infinite` }}
+              />
+            ))}
+            {/* Node circles */}
+            {networkNodes.map((node, i) => (
+              <circle
+                key={i}
+                cx={node.cx} cy={node.cy} r={node.r}
+                fill="rgba(168,85,247,0.8)"
+                style={{ animation: `node-pulse ${node.dur}s ease-in-out ${node.delay}s infinite` }}
+              />
+            ))}
+          </svg>
         </div>
 
         {/* Hero Content — Centered overlay */}
@@ -368,9 +465,10 @@ export default function LandingPage() {
                   style={{
                     fontWeight: stat.isIcon ? 300 : 400,
                     marginBottom: "8px",
+                    animation: statSection.inView ? `count-pop 500ms cubic-bezier(0,0,0.2,1) ${200 + i * 100}ms both` : "none",
                   }}
                 >
-                  {stat.number}
+                  <CountUpNumber target={stat.number} inView={statSection.inView} />
                 </div>
                 <div className="text-stat-label">{stat.label}</div>
                 <div className="text-stat-sublabel" style={{ marginTop: "4px" }}>

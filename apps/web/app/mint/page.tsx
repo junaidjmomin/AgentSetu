@@ -95,15 +95,21 @@ export default function MintPage() {
   const isBusy = mintState === "sending" || mintState === "confirming"
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="min-h-screen flex flex-col" style={{ background: "#FAFAFA" }}>
       {/* Header */}
-      <header className="h-14 border-b border-gray-200 flex items-center justify-between px-6 shrink-0">
+      <header
+        className="h-14 flex items-center justify-between px-6 shrink-0"
+        style={{
+          background: "linear-gradient(135deg, #4C1D95 0%, #7C3AED 60%, #A855F7 100%)",
+          borderBottom: "1px solid rgba(139,92,246,0.3)",
+        }}
+      >
         <div className="flex items-center gap-3">
-          <Link href="/library" className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-900 transition-colors">
+          <Link href="/library" className="flex items-center gap-1.5 text-xs text-purple-200 hover:text-white transition-colors">
             <ArrowLeft className="w-3.5 h-3.5" /> Library
           </Link>
-          <span className="text-gray-300">/</span>
-          <span className="text-sm font-semibold text-gray-900">Mint NFT</span>
+          <span className="text-purple-300">/</span>
+          <span className="text-sm font-semibold text-white">Mint NFT</span>
         </div>
         <WalletButton />
       </header>
@@ -112,7 +118,7 @@ export default function MintPage() {
 
         {/* Not deployed warning */}
         {!contracts && (
-          <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-700">
+          <div className="rounded-md px-4 py-3 text-xs" style={{ border: "1px solid #E9D5FF", background: "#F3E8FF", color: "#7C3AED" }}>
             Contracts not deployed. Run <code className="font-mono">scripts/deploy.ts</code> then{" "}
             <code className="font-mono">scripts/export-contracts.ts</code> and restart the dev server.
           </div>
@@ -120,14 +126,14 @@ export default function MintPage() {
 
         {/* Not connected warning */}
         {contracts && !isConnected && (
-          <div className="rounded-md border border-gray-200 bg-gray-50 px-4 py-3 text-xs text-gray-600">
+          <div className="rounded-md px-4 py-3 text-xs" style={{ border: "1px solid #E9D5FF", background: "#F3E8FF", color: "#7C3AED" }}>
             Connect your wallet to mint.
           </div>
         )}
 
         {/* No unminted agents */}
         {unmintedAgents.length === 0 && agents.length > 0 && (
-          <div className="rounded-md border border-gray-200 bg-gray-50 px-4 py-3 text-xs text-gray-600">
+          <div className="rounded-md px-4 py-3 text-xs" style={{ border: "1px solid #E9D5FF", background: "#F3E8FF", color: "#7C3AED" }}>
             All saved agents are already minted. <Link href="/builder" className="underline">Create a new agent</Link>.
           </div>
         )}
@@ -135,9 +141,9 @@ export default function MintPage() {
         {/* Select agent */}
         {unmintedAgents.length > 0 && (
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Select Agent</label>
+            <label className="text-xs font-medium uppercase tracking-wider" style={{ color: "#7C3AED" }}>Select Agent</label>
             <Select value={selectedId} onValueChange={setSelectedId}>
-              <SelectTrigger>
+              <SelectTrigger className="focus:border-purple-400 focus:ring-purple-400">
                 <SelectValue placeholder="Choose an agent to mint…" />
               </SelectTrigger>
               <SelectContent>
@@ -151,16 +157,16 @@ export default function MintPage() {
 
         {/* Preview */}
         {selected && mintState !== "done" && (
-          <div className="rounded-lg border border-gray-200 p-4 space-y-3">
-            <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Fields to mint on-chain</h3>
-            <Separator />
+          <div className="rounded-lg p-4 space-y-3" style={{ border: "1px solid #E9D5FF", background: "#FFFFFF" }}>
+            <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: "#7C3AED" }}>Fields to mint on-chain</h3>
+            <Separator style={{ background: "#EDE9FE" }} />
             <MetaRow label="Name" value={selected.spec.name || "Unnamed Agent"} />
             <MetaRow label="Description" value={selected.spec.description || "—"} />
             <div className="space-y-1">
               <span className="text-xs text-gray-400">Tags</span>
               <div className="flex flex-wrap gap-1">
                 {tagList.length > 0 ? tagList.map(t => (
-                  <span key={t} className="inline-flex items-center gap-1 text-xs text-gray-600 bg-gray-100 rounded px-1.5 py-0.5">
+                  <span key={t} className="inline-flex items-center gap-1 text-xs rounded px-1.5 py-0.5" style={{ background: "#F3E8FF", color: "#7C3AED" }}>
                     <Tag className="w-2.5 h-2.5" />{t}
                   </span>
                 )) : <span className="text-xs text-gray-400">—</span>}
@@ -177,22 +183,22 @@ export default function MintPage() {
 
         {/* Status messages */}
         {mintState === "confirming" && (
-          <p className="text-xs text-gray-500 flex items-center gap-1.5">
+          <p className="text-xs flex items-center gap-1.5" style={{ color: "#7C3AED" }}>
             <Loader2 className="w-3.5 h-3.5 animate-spin" /> Waiting for confirmation…
           </p>
         )}
 
         {/* Success */}
         {mintState === "done" && mintedTokenId !== null && (
-          <div className="rounded-lg border border-green-200 bg-green-50 p-5 space-y-3 text-center">
-            <CheckCircle2 className="w-8 h-8 text-green-500 mx-auto" />
-            <p className="text-sm font-semibold text-green-800">NFT minted successfully!</p>
-            <Badge variant="secondary" className="text-base px-3 py-1">Token #{mintedTokenId}</Badge>
+          <div className="rounded-lg p-5 space-y-3 text-center" style={{ border: "1px solid #DDD6FE", background: "#F3E8FF" }}>
+            <CheckCircle2 className="w-8 h-8 mx-auto" style={{ color: "#7C3AED" }} />
+            <p className="text-sm font-semibold" style={{ color: "#4C1D95" }}>NFT minted successfully!</p>
+            <Badge variant="secondary" className="text-base px-3 py-1 bg-purple-100 text-purple-700">Token #{mintedTokenId}</Badge>
             <div className="flex gap-2 justify-center pt-1">
-              <Button size="sm" variant="outline" asChild>
+              <Button size="sm" variant="outline" asChild className="border-purple-200 text-purple-700 hover:bg-purple-50">
                 <Link href="/library">Back to Library</Link>
               </Button>
-              <Button size="sm" className="bg-gray-900 hover:bg-gray-700 text-white" asChild>
+              <Button size="sm" className="text-white" style={{ background: "#7C3AED" }} asChild>
                 <Link href="/marketplace">Browse Marketplace</Link>
               </Button>
             </div>
@@ -202,7 +208,8 @@ export default function MintPage() {
         {/* Mint button */}
         {mintState !== "done" && (
           <Button
-            className="w-full bg-gray-900 hover:bg-gray-700 text-white"
+            className="w-full text-white"
+            style={{ background: "#7C3AED" }}
             onClick={handleMint}
             disabled={!selected || !contracts || !isConnected || isBusy}
           >

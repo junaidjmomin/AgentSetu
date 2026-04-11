@@ -271,43 +271,49 @@ function BuilderPageInner() {
   }
 
   return (
-    <div className="flex flex-col h-screen bg-white overflow-hidden">
+    <div className="flex flex-col h-screen overflow-hidden" style={{ background: "#FAFAFA" }}>
       <Suspense fallback={null}>
         <ParamReader onParams={handleParams} />
       </Suspense>
 
       {/* Header */}
-      <header className="h-14 border-b border-gray-200 flex items-center justify-between px-5 shrink-0">
+      <header
+        className="h-14 flex items-center justify-between px-5 shrink-0"
+        style={{
+          background: "linear-gradient(135deg, #4C1D95 0%, #7C3AED 60%, #A855F7 100%)",
+          borderBottom: "1px solid rgba(139,92,246,0.3)",
+        }}
+      >
         <div className="flex items-center gap-3">
-          <Link href="/" className="font-semibold text-gray-900 tracking-tight hover:text-gray-600 transition-colors">
+          <Link href="/" className="font-semibold text-white tracking-tight hover:text-purple-200 transition-colors">
             AgentSetu
           </Link>
           {agentId && (
             <>
-              <span className="text-gray-300">/</span>
-              <Link href="/library" className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-900 transition-colors">
+              <span className="text-purple-300">/</span>
+              <Link href="/library" className="flex items-center gap-1 text-xs text-purple-200 hover:text-white transition-colors">
                 <Library className="w-3.5 h-3.5" /> Library
               </Link>
-              <span className="text-gray-300">/</span>
-              <span className="text-xs text-gray-700 truncate max-w-[140px]">{spec.name}</span>
+              <span className="text-purple-300">/</span>
+              <span className="text-xs text-white truncate max-w-[140px]">{spec.name}</span>
             </>
           )}
           {hasUnsavedChanges && (
-            <span className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">
+            <span className="text-xs text-amber-200 bg-amber-900/30 border border-amber-400/30 rounded px-1.5 py-0.5">
               Unsaved changes
             </span>
           )}
           {saveLabel && (
-            <span className="text-xs text-green-600 bg-green-50 border border-green-200 rounded px-1.5 py-0.5 flex items-center gap-1">
+            <span className="text-xs text-green-200 bg-green-900/30 border border-green-400/30 rounded px-1.5 py-0.5 flex items-center gap-1">
               <Check className="w-3 h-3" /> {saveLabel}
             </span>
           )}
         </div>
         <div className="flex items-center gap-2">
-          <Link href="/docs" className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-900 transition-colors">
+          <Link href="/docs" className="flex items-center gap-1.5 text-sm text-purple-200 hover:text-white transition-colors">
             <BookOpen className="w-3.5 h-3.5" /> Docs
           </Link>
-          <Link href="/examples" className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-900 transition-colors">
+          <Link href="/examples" className="flex items-center gap-1.5 text-sm text-purple-200 hover:text-white transition-colors">
             <Layers className="w-3.5 h-3.5" /> Examples
           </Link>
         </div>
@@ -315,10 +321,10 @@ function BuilderPageInner() {
 
       <div className="flex flex-1 overflow-hidden">
         {/* ─── LEFT: Agent Builder ─────────────────────────────────────────── */}
-        <aside className="w-[420px] shrink-0 border-r border-gray-200 flex flex-col overflow-hidden">
-          <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between shrink-0">
+        <aside className="w-[420px] shrink-0 flex flex-col overflow-hidden" style={{ background: "#FFFFFF", borderRight: "1px solid #E5E5E5" }}>
+          <div className="px-5 py-3 flex items-center justify-between shrink-0" style={{ borderBottom: "1px solid #EDE9FE", background: "#FAFAFA" }}>
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold text-gray-900">Agent Builder</h2>
+              <h2 className="text-sm font-semibold" style={{ color: "#4C1D95" }}>Agent Builder</h2>
               {agentId && (
                 <Link href="/library" className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-700 transition-colors">
                   <ArrowLeft className="w-3 h-3" /> Library
@@ -326,13 +332,13 @@ function BuilderPageInner() {
               )}
             </div>
             <div className="flex items-center gap-1">
-              <Button variant="ghost" size="sm" onClick={() => setImportOpen(true)} title="Import JSON spec">
+              <Button variant="ghost" size="sm" onClick={() => setImportOpen(true)} title="Import JSON spec" className="hover:bg-purple-50 hover:text-purple-700">
                 <Upload className="w-3.5 h-3.5" />
               </Button>
-              <Button variant="ghost" size="sm" onClick={handleExport} title="Export JSON spec">
+              <Button variant="ghost" size="sm" onClick={handleExport} title="Export JSON spec" className="hover:bg-purple-50 hover:text-purple-700">
                 <Download className="w-3.5 h-3.5" />
               </Button>
-              <Button variant="ghost" size="sm" onClick={handleReset} title="Reset form">
+              <Button variant="ghost" size="sm" onClick={handleReset} title="Reset form" className="hover:bg-purple-50 hover:text-purple-700">
                 <RotateCcw className="w-3.5 h-3.5" />
               </Button>
             </div>
@@ -348,13 +354,13 @@ function BuilderPageInner() {
                   <span className="text-xs font-medium text-gray-500">Current spec</span>
                   <button
                     onClick={handleCopySpec}
-                    className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-700 transition-colors"
+                    className="flex items-center gap-1 text-xs text-gray-400 hover:text-purple-600 transition-colors"
                   >
                     {copied ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
                     {copied ? "Copied" : "Copy JSON"}
                   </button>
                 </div>
-                <pre className="text-xs font-mono text-gray-500 bg-gray-50 border border-gray-200 rounded-md p-3 overflow-x-auto whitespace-pre-wrap">
+                <pre className="text-xs font-mono text-gray-500 border rounded-md p-3 overflow-x-auto whitespace-pre-wrap" style={{ background: "#F3E8FF", borderColor: "#E9D5FF" }}>
                   {JSON.stringify(spec, null, 2)}
                 </pre>
               </div>
@@ -364,17 +370,18 @@ function BuilderPageInner() {
           </ScrollArea>
 
           {/* Save bar */}
-          <div className="px-5 py-3 border-t border-gray-100 flex items-center gap-2 shrink-0 bg-white">
+          <div className="px-5 py-3 flex items-center gap-2 shrink-0" style={{ borderTop: "1px solid #EDE9FE", background: "#FAFAFA" }}>
             <Button
               size="sm"
-              className="flex-1 bg-gray-900 hover:bg-gray-700 text-white"
+              className="flex-1 text-white"
+              style={{ background: "#7C3AED" }}
               onClick={handleSave}
             >
               <Save className="w-3.5 h-3.5 mr-1.5" />
               {agentId ? "Save" : "Save Agent"}
             </Button>
             {agentId && (
-              <Button size="sm" variant="outline" onClick={handleSaveAsNew} title="Save as new agent">
+              <Button size="sm" variant="outline" onClick={handleSaveAsNew} title="Save as new agent" className="border-purple-200 text-purple-700 hover:bg-purple-50">
                 <SaveAll className="w-3.5 h-3.5 mr-1.5" /> Save as New
               </Button>
             )}
@@ -382,16 +389,16 @@ function BuilderPageInner() {
         </aside>
 
         {/* ─── RIGHT: Agent Runner ──────────────────────────────────────────── */}
-        <section className="flex-1 flex flex-col overflow-hidden">
-          <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between shrink-0">
+        <section className="flex-1 flex flex-col overflow-hidden" style={{ background: "#FFFFFF" }}>
+          <div className="px-5 py-3 flex items-center justify-between shrink-0" style={{ borderBottom: "1px solid #EDE9FE", background: "#FAFAFA" }}>
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold text-gray-900">Run Agent</h2>
-              <Badge variant="secondary">{MODELS.find(m => m.value === spec.model_choice)?.label ?? spec.model_choice}</Badge>
+              <h2 className="text-sm font-semibold" style={{ color: "#4C1D95" }}>Run Agent</h2>
+              <Badge variant="secondary" className="bg-purple-100 text-purple-700 border-purple-200">{MODELS.find(m => m.value === spec.model_choice)?.label ?? spec.model_choice}</Badge>
             </div>
             {messages.length > 0 && (
               <button
                 onClick={() => setMessages([])}
-                className="text-xs text-gray-400 hover:text-gray-700 transition-colors"
+                className="text-xs text-gray-400 hover:text-purple-600 transition-colors"
               >
                 Clear chat
               </button>
@@ -402,8 +409,8 @@ function BuilderPageInner() {
           <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
             {messages.length === 0 && !isLoading && (
               <div className="flex flex-col items-center justify-center h-full text-center gap-3 py-16">
-                <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center">
-                  <Bot className="w-5 h-5 text-gray-400" />
+                <div className="w-12 h-12 rounded-full flex items-center justify-center" style={{ background: "#F3E8FF" }}>
+                  <Bot className="w-5 h-5" style={{ color: "#7C3AED" }} />
                 </div>
                 <div>
                   <p className="text-sm font-medium text-gray-700">
@@ -423,7 +430,7 @@ function BuilderPageInner() {
           </div>
 
           {/* Input */}
-          <div className="border-t border-gray-200 px-5 py-4 shrink-0">
+          <div className="px-5 py-4 shrink-0" style={{ borderTop: "1px solid #EDE9FE" }}>
             <div className="flex gap-2">
               <Textarea
                 placeholder="Send a message..."
@@ -433,13 +440,14 @@ function BuilderPageInner() {
                   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend() }
                 }}
                 rows={2}
-                className="resize-none flex-1"
+                className="resize-none flex-1 focus:border-purple-400 focus:ring-purple-400"
                 disabled={isLoading}
               />
               <Button
                 onClick={handleSend}
                 disabled={isLoading || !inputMessage.trim()}
-                className="self-end h-9 w-9 p-0"
+                className="self-end h-9 w-9 p-0 text-white"
+                style={{ background: "#7C3AED" }}
                 size="icon"
               >
                 <Send className="w-4 h-4" />
@@ -471,7 +479,7 @@ function BuilderPageInner() {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => { setImportOpen(false); setImportError(null) }}>Cancel</Button>
-            <Button onClick={handleImportConfirm} disabled={!importJson.trim()}>Import</Button>
+            <Button onClick={handleImportConfirm} disabled={!importJson.trim()} style={{ background: "#7C3AED" }} className="text-white">Import</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -490,18 +498,27 @@ function MessageBubble({ msg, outputFormat }: { msg: ChatMessage; outputFormat: 
 
   return (
     <div className={`flex gap-3 animate-fade-slide-up ${isUser ? "flex-row-reverse" : "flex-row"}`}>
-      <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${isUser ? "bg-gray-900" : "bg-gray-100 border border-gray-200"}`}>
+      <div
+        className="w-7 h-7 rounded-full flex items-center justify-center shrink-0"
+        style={isUser
+          ? { background: "#4C1D95" }
+          : { background: "#F3E8FF", border: "1px solid #E9D5FF" }
+        }
+      >
         {isUser
           ? <User className="w-3.5 h-3.5 text-white" />
-          : <Bot className="w-3.5 h-3.5 text-gray-600" />
+          : <Bot className="w-3.5 h-3.5" style={{ color: "#7C3AED" }} />
         }
       </div>
 
       <div className={`max-w-[80%] space-y-2 ${isUser ? "items-end" : "items-start"} flex flex-col`}>
-        <div className={`rounded-2xl px-4 py-3 ${isUser
-          ? "bg-gray-900 text-white rounded-tr-sm"
-          : "bg-gray-50 border border-gray-200 rounded-tl-sm"
-        }`}>
+        <div
+          className="rounded-2xl px-4 py-3"
+          style={isUser
+            ? { background: "#4C1D95", color: "#FFFFFF", borderTopRightRadius: "4px" }
+            : { background: "#F3E8FF", border: "1px solid #E9D5FF", borderTopLeftRadius: "4px" }
+          }
+        >
           {msg.error ? (
             <div className="flex items-start gap-2">
               <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
@@ -515,7 +532,7 @@ function MessageBubble({ msg, outputFormat }: { msg: ChatMessage; outputFormat: 
         </div>
 
         {!isUser && !msg.error && (msg.receipt || msg.trace) && (
-          <div className="w-full border border-gray-200 rounded-lg overflow-hidden bg-white">
+          <div className="w-full rounded-lg overflow-hidden bg-white" style={{ border: "1px solid #E9D5FF" }}>
             <Accordion type="multiple">
               {msg.receipt && <ReceiptAccordion receipt={msg.receipt} />}
               {msg.trace && msg.trace.length > 0 && <TraceAccordion trace={msg.trace} />}
@@ -534,13 +551,13 @@ function MessageBubble({ msg, outputFormat }: { msg: ChatMessage; outputFormat: 
 function TypingIndicator() {
   return (
     <div className="flex gap-3 animate-fade-slide-up">
-      <div className="w-7 h-7 rounded-full bg-gray-100 border border-gray-200 flex items-center justify-center shrink-0">
-        <Bot className="w-3.5 h-3.5 text-gray-600" />
+      <div className="w-7 h-7 rounded-full flex items-center justify-center shrink-0" style={{ background: "#F3E8FF", border: "1px solid #E9D5FF" }}>
+        <Bot className="w-3.5 h-3.5" style={{ color: "#7C3AED" }} />
       </div>
-      <div className="bg-gray-50 border border-gray-200 rounded-2xl rounded-tl-sm px-4 py-3 flex items-center gap-1.5">
-        <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-dot-1" />
-        <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-dot-2" />
-        <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-dot-3" />
+      <div className="rounded-2xl rounded-tl-sm px-4 py-3 flex items-center gap-1.5" style={{ background: "#F3E8FF", border: "1px solid #E9D5FF" }}>
+        <span className="w-1.5 h-1.5 rounded-full animate-dot-1" style={{ background: "#A855F7" }} />
+        <span className="w-1.5 h-1.5 rounded-full animate-dot-2" style={{ background: "#A855F7" }} />
+        <span className="w-1.5 h-1.5 rounded-full animate-dot-3" style={{ background: "#A855F7" }} />
       </div>
     </div>
   )

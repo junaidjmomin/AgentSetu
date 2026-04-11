@@ -37,7 +37,10 @@ export function AgentCard({
   const { spec, stats, ui } = agent
 
   return (
-    <div className="group relative rounded-lg border border-gray-200 bg-white p-4 hover:border-gray-300 hover:shadow-sm transition-all duration-150">
+    <div className="group relative rounded-lg bg-white p-4 hover:shadow-md transition-all duration-150" style={{ border: "1px solid #E9D5FF" }}
+      onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#DDD6FE'; e.currentTarget.style.boxShadow = '0 4px 24px rgba(139,92,246,0.08)' }}
+      onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#E9D5FF'; e.currentTarget.style.boxShadow = 'none' }}
+    >
 
       {/* Color tag dot */}
       {ui.colorTag !== "none" && (
@@ -97,7 +100,8 @@ export function AgentCard({
           {spec.tags.slice(0, 4).map(tag => (
             <span
               key={tag}
-              className="inline-flex items-center gap-1 text-xs text-gray-500 bg-gray-100 rounded px-1.5 py-0.5"
+              className="inline-flex items-center gap-1 text-xs rounded px-1.5 py-0.5"
+              style={{ background: "#F3E8FF", color: "#7C3AED" }}
             >
               <Tag className="w-2.5 h-2.5" />{tag}
             </span>
@@ -109,9 +113,9 @@ export function AgentCard({
       )}
 
       {/* Footer row */}
-      <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+      <div className="flex items-center justify-between pt-2" style={{ borderTop: "1px solid #EDE9FE" }}>
         <div className="flex items-center gap-2">
-          <Badge variant="secondary" className="text-xs">{spec.model_choice.split("/").pop()}</Badge>
+          <Badge variant="secondary" className="text-xs bg-purple-100 text-purple-700 border-purple-200">{spec.model_choice.split("/").pop()}</Badge>
           <span className="text-xs text-gray-400">{formatRunCount(stats.runs)}</span>
         </div>
         <span className="text-xs text-gray-400">{formatRelativeTime(agent.updatedAt)}</span>
@@ -129,7 +133,8 @@ export function AgentCard({
         </Button>
         <Button
           size="sm"
-          className="flex-1 h-7 text-xs bg-gray-900 hover:bg-gray-700 text-white"
+          className="flex-1 h-7 text-xs text-white"
+          style={{ background: "#7C3AED" }}
           onClick={onRun}
         >
           <Play className="w-3 h-3 mr-1" /> Run

@@ -3,18 +3,24 @@ import { ArrowLeft } from "lucide-react"
 
 export default function DocsPage() {
   return (
-    <div className="min-h-screen bg-white">
-      <nav className="border-b border-gray-100 px-6 py-4 flex items-center gap-3">
-        <Link href="/" className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-900 transition-colors">
+    <div className="min-h-screen" style={{ background: "#FAFAFA" }}>
+      <nav
+        className="px-6 py-4 flex items-center gap-3"
+        style={{
+          background: "linear-gradient(135deg, #4C1D95 0%, #7C3AED 60%, #A855F7 100%)",
+          borderBottom: "1px solid rgba(139,92,246,0.3)",
+        }}
+      >
+        <Link href="/" className="flex items-center gap-1.5 text-sm text-purple-200 hover:text-white transition-colors">
           <ArrowLeft className="w-3.5 h-3.5" /> Back
         </Link>
-        <span className="text-gray-300">/</span>
-        <span className="text-sm font-medium text-gray-900">Docs</span>
+        <span className="text-purple-300">/</span>
+        <span className="text-sm font-medium text-white">Docs</span>
       </nav>
 
       <main className="max-w-2xl mx-auto px-6 py-12 space-y-12">
         <div>
-          <h1 className="text-3xl font-semibold text-gray-900 mb-2">AgentSpec</h1>
+          <h1 className="text-3xl font-semibold mb-2" style={{ color: "#4C1D95" }}>AgentSpec</h1>
           <p className="text-gray-500 leading-relaxed">
             An AgentSpec is a JSON document that fully defines an AI agent — its persona, policy,
             and model. The builder assembles this spec from your form inputs and sends it to the
@@ -44,7 +50,7 @@ export default function DocsPage() {
         </DocSection>
 
         <DocSection title="Full example">
-          <pre className="text-xs font-mono bg-gray-50 border border-gray-200 rounded-lg p-4 overflow-x-auto leading-relaxed">
+          <pre className="text-xs font-mono leading-relaxed p-4 overflow-x-auto rounded-lg" style={{ background: "#F3E8FF", border: "1px solid #E9D5FF", color: "#4C1D95" }}>
 {`{
   "name": "Pitch Coach",
   "description": "Crafts compelling pitches and slide outlines.",
@@ -75,8 +81,8 @@ export default function DocsPage() {
               ['output_format: "json"', '"Output valid JSON only. Do not include any text outside the JSON."'],
               ['output_format: "bullets"', '"Use bullet points for your response."'],
             ].map(([flag, instruction]) => (
-              <div key={flag} className="rounded-md border border-gray-200 p-3 space-y-1">
-                <code className="text-xs font-mono text-gray-700">{flag}</code>
+              <div key={flag} className="rounded-md p-3 space-y-1" style={{ border: "1px solid #E9D5FF", background: "#FFFFFF" }}>
+                <code className="text-xs font-mono" style={{ color: "#7C3AED" }}>{flag}</code>
                 <p className="text-xs text-gray-500 leading-relaxed">Appends: <em>{instruction}</em></p>
               </div>
             ))}
@@ -86,7 +92,7 @@ export default function DocsPage() {
         <DocSection title="API routes">
           <div className="space-y-3">
             <RouteDoc method="POST" path="/api/run" description="Forwards the RunRequest to the Python ADK service and returns the agent response.">
-              <pre className="text-xs font-mono bg-gray-50 p-3 rounded border border-gray-200 mt-2">
+              <pre className="text-xs font-mono p-3 rounded mt-2" style={{ background: "#F3E8FF", border: "1px solid #E9D5FF", color: "#4C1D95" }}>
 {`// Request
 { "spec": AgentSpec, "message": string, "session_id"?: string }
 
@@ -100,11 +106,11 @@ export default function DocsPage() {
           </div>
         </DocSection>
 
-        <div className="flex gap-3 pt-4 border-t border-gray-100">
-          <Link href="/builder" className="text-sm bg-gray-900 text-white px-4 py-2 rounded-md hover:bg-gray-700 transition-colors">
+        <div className="flex gap-3 pt-4" style={{ borderTop: "1px solid #EDE9FE" }}>
+          <Link href="/builder" className="text-sm text-white px-4 py-2 rounded-md transition-colors" style={{ background: "#7C3AED" }}>
             Open Builder
           </Link>
-          <Link href="/examples" className="text-sm border border-gray-300 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-50 transition-colors">
+          <Link href="/examples" className="text-sm px-4 py-2 rounded-md transition-colors hover:bg-purple-50" style={{ border: "1px solid #DDD6FE", color: "#7C3AED" }}>
             Browse Examples
           </Link>
         </div>
@@ -116,7 +122,7 @@ export default function DocsPage() {
 function DocSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-4">
-      <h2 className="text-lg font-semibold text-gray-900 border-b border-gray-100 pb-2">{title}</h2>
+      <h2 className="text-lg font-semibold pb-2" style={{ color: "#4C1D95", borderBottom: "1px solid #EDE9FE" }}>{title}</h2>
       {children}
     </section>
   )
@@ -124,19 +130,19 @@ function DocSection({ title, children }: { title: string; children: React.ReactN
 
 function FieldTable({ rows }: { rows: [string, string, string][] }) {
   return (
-    <div className="rounded-lg border border-gray-200 overflow-hidden">
+    <div className="rounded-lg overflow-hidden" style={{ border: "1px solid #E9D5FF" }}>
       <table className="w-full text-sm">
         <thead>
-          <tr className="bg-gray-50 border-b border-gray-200">
-            <th className="text-left px-4 py-2 text-xs font-medium text-gray-500">Field</th>
-            <th className="text-left px-4 py-2 text-xs font-medium text-gray-500">Type</th>
-            <th className="text-left px-4 py-2 text-xs font-medium text-gray-500">Description</th>
+          <tr style={{ background: "#F3E8FF", borderBottom: "1px solid #E9D5FF" }}>
+            <th className="text-left px-4 py-2 text-xs font-medium" style={{ color: "#7C3AED" }}>Field</th>
+            <th className="text-left px-4 py-2 text-xs font-medium" style={{ color: "#7C3AED" }}>Type</th>
+            <th className="text-left px-4 py-2 text-xs font-medium" style={{ color: "#7C3AED" }}>Description</th>
           </tr>
         </thead>
         <tbody>
           {rows.map(([field, type, desc]) => (
-            <tr key={field} className="border-b border-gray-100 last:border-0 hover:bg-gray-50 transition-colors">
-              <td className="px-4 py-2.5 font-mono text-xs text-gray-800">{field}</td>
+            <tr key={field} className="hover:bg-purple-50 transition-colors" style={{ borderBottom: "1px solid #EDE9FE" }}>
+              <td className="px-4 py-2.5 font-mono text-xs" style={{ color: "#4C1D95" }}>{field}</td>
               <td className="px-4 py-2.5 font-mono text-xs text-gray-500 whitespace-nowrap">{type}</td>
               <td className="px-4 py-2.5 text-xs text-gray-600 leading-relaxed">{desc}</td>
             </tr>
@@ -151,10 +157,10 @@ function RouteDoc({ method, path, description, children }: {
   method: string; path: string; description: string; children?: React.ReactNode
 }) {
   return (
-    <div className="rounded-lg border border-gray-200 p-4 space-y-1">
+    <div className="rounded-lg p-4 space-y-1" style={{ border: "1px solid #E9D5FF", background: "#FFFFFF" }}>
       <div className="flex items-center gap-2">
-        <span className="text-xs font-mono font-semibold text-gray-900 bg-gray-100 px-1.5 py-0.5 rounded">{method}</span>
-        <code className="text-sm font-mono text-gray-800">{path}</code>
+        <span className="text-xs font-mono font-semibold text-white px-1.5 py-0.5 rounded" style={{ background: "#7C3AED" }}>{method}</span>
+        <code className="text-sm font-mono" style={{ color: "#4C1D95" }}>{path}</code>
       </div>
       <p className="text-sm text-gray-500">{description}</p>
       {children}
