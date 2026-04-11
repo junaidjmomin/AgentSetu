@@ -182,7 +182,7 @@ def search_web(query: str, limit: int = 5) -> list[dict[str, str]]:
     return results
 
 
-def fetch_url(url: str, max_chars: int = 4000) -> dict[str, str]:
+def fetch_url(url: str, max_chars: int = 2000) -> dict[str, str]:
     """Fetch and clean the contents of a webpage for downstream reasoning."""
 
     response = requests.get(

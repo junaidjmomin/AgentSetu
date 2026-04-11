@@ -264,7 +264,7 @@ async def _get_or_create_session(session_id: str):
 
 _TOOL_SIGNATURES: dict[str, str] = {
     "search_web": 'search_web(query: str, limit: int = 5) → list  — search public web results',
-    "fetch_url": 'fetch_url(url: str, max_chars: int = 4000) → dict  — fetch and clean a webpage',
+    "fetch_url": 'fetch_url(url: str, max_chars: int = 2000) → dict  — fetch and clean a webpage (keep max_chars ≤ 2000)',
     "http_request": 'http_request(url: str, method: str = "GET", headers_json: str = "", body_json: str = "") → dict',
     "get_native_balance": 'get_native_balance(address: str) → dict  — get ETH/native balance of a wallet',
     "get_token_owner": 'get_token_owner(token_id: int) → dict  — get NFT owner from AgentBrain contract',
@@ -460,12 +460,16 @@ async def _run_tool_loop(request: RunRequest, session, resolved_tools) -> RunRes
             detail={"name": tool_name, "response": _compact_value(result)},
         ))
 
+        # Truncate tool result aggressively so small models don't lose JSON format
+        result_text = json.dumps(result, ensure_ascii=True)[:1500]
         messages.append({"role": "assistant", "content": raw_text})
         messages.append({
             "role": "user",
             "content": (
-                f"Tool result for {tool_name}: {json.dumps(result, ensure_ascii=True)[:4000]}\n"
-                "Continue. If the task is complete, return final_answer."
+                f"Tool '{tool_name}' result: {result_text}\n\n"
+                "IMPORTANT: Reply with JSON only — no prose.\n"
+                'If done: {"thought": "...", "final_answer": "your full answer here"}\n'
+                'If more tools needed: {"thought": "...", "action": {"tool": "name", "arguments": {...}}}'
             ),
         })
 
