@@ -26,6 +26,12 @@ export const CHAIN_NAMES: Record<number, string> = {
 
 const DEFAULT_LOCAL_CHAIN_ID = Number(localAddrs.chainId ?? hardhat.id)
 const SEPOLIA_DEFAULT_RPC_URL = "https://ethereum-sepolia-rpc.publicnode.com"
+const SEPOLIA_FALLBACK_URLS = [
+  "https://ethereum-sepolia-rpc.publicnode.com",
+  "https://rpc.sepolia.org",
+  "https://sepolia.gateway.tenderly.co",
+  "https://rpc2.sepolia.org",
+]
 
 export function defaultRpcUrlForChain(chainId: number): string {
   if (chainId === hardhat.id) return "http://127.0.0.1:8545"
@@ -53,7 +59,8 @@ function rpcUrlsForChain(chainId: number): string[] {
   const primary = APP_CHAIN_ID === chainId ? APP_RPC_URL : defaultRpcUrlForChain(chainId)
 
   if (chainId === sepolia.id) {
-    return Array.from(new Set([primary, SEPOLIA_DEFAULT_RPC_URL]))
+    // Deduplicated list: Alchemy (from .env.local) first, then public fallbacks
+    return Array.from(new Set([primary, ...SEPOLIA_FALLBACK_URLS]))
   }
 
   return [primary]
