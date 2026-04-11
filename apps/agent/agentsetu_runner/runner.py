@@ -262,8 +262,21 @@ async def _get_or_create_session(session_id: str):
     return session, True
 
 
+_TOOL_SIGNATURES: dict[str, str] = {
+    "search_web": 'search_web(query: str, limit: int = 5) → list  — search public web results',
+    "fetch_url": 'fetch_url(url: str, max_chars: int = 4000) → dict  — fetch and clean a webpage',
+    "http_request": 'http_request(url: str, method: str = "GET", headers_json: str = "", body_json: str = "") → dict',
+    "get_native_balance": 'get_native_balance(address: str) → dict  — get ETH/native balance of a wallet',
+    "get_token_owner": 'get_token_owner(token_id: int) → dict  — get NFT owner from AgentBrain contract',
+    "search_saved_agents": 'search_saved_agents(query: str, limit: int = 5) → list  — search local saved agents',
+    "read_saved_agent": 'read_saved_agent(agent_id: str) → dict  — read a saved agent by id',
+}
+
+
 def _tool_loop_system_prompt(spec: AgentSpec, tool_names: list[str]) -> str:
-    tool_list = "\n".join(f"- {name}" for name in tool_names)
+    tool_list = "\n".join(
+        f"  - {_TOOL_SIGNATURES.get(name, name)}" for name in tool_names
+    )
     output_instruction = "Respond with plain text in final_answer."
     if spec.policy.output_format == "bullets":
         output_instruction = "Respond with bullet points in final_answer."
@@ -272,12 +285,12 @@ def _tool_loop_system_prompt(spec: AgentSpec, tool_names: list[str]) -> str:
 
     return "\n\n".join([
         spec.prompt.strip(),
-        "You are operating in task-execution mode with local tools.",
-        f"Available tools:\n{tool_list}",
-        "Reply with valid JSON only.",
-        "If you need a tool, return: {\"thought\": \"...\", \"action\": {\"tool\": \"tool_name\", \"arguments\": {}}}",
-        "If you are done, return: {\"thought\": \"...\", \"final_answer\": \"...\"}",
-        "Use at most one tool per response. Never invent tool results. Use only the listed tool names.",
+        "You are operating in task-execution mode with access to tools.",
+        f"Available tools (use EXACT argument names shown):\n{tool_list}",
+        'Reply with VALID JSON only — no prose, no markdown, no code fences.',
+        'To call a tool: {"thought": "why I need this tool", "action": {"tool": "exact_tool_name", "arguments": {"arg_name": value}}}',
+        'When done: {"thought": "summary", "final_answer": "your full response here"}',
+        "Rules: one tool per reply, use only listed tool names and argument names, never invent tool results.",
         output_instruction,
     ])
 
@@ -352,7 +365,24 @@ async def _run_tool_loop(request: RunRequest, session, resolved_tools) -> RunRes
 
     for step in range(MAX_TOOL_STEPS):
         raw_text = await _complete_messages(messages, spec)
-        payload = _extract_json_object(raw_text)
+        try:
+            payload = _extract_json_object(raw_text)
+        except (ValueError, json.JSONDecodeError) as parse_err:
+            trace.append(TraceEvent(
+                ts=datetime.now(timezone.utc).isoformat(),
+                event="tool_error",
+                detail={"error": "malformed_json", "hint": str(parse_err)[:200]},
+            ))
+            messages.append({"role": "assistant", "content": raw_text})
+            messages.append({
+                "role": "user",
+                "content": (
+                    "Your last reply was not valid JSON. "
+                    'Return ONLY a JSON object like: {"thought": "...", "action": {"tool": "name", "arguments": {}}} '
+                    'or {"thought": "...", "final_answer": "..."}. No prose, no code fences.'
+                ),
+            })
+            continue
 
         thought = str(payload.get("thought", "")).strip()
         if thought:
@@ -398,7 +428,29 @@ async def _run_tool_loop(request: RunRequest, session, resolved_tools) -> RunRes
             event="tool_call",
             detail={"name": tool_name, "args": _compact_value(arguments)},
         ))
-        result = await _invoke_tool(func, arguments)
+        try:
+            result = await _invoke_tool(func, arguments)
+            tool_error = None
+        except Exception as tool_exc:
+            result = None
+            tool_error = str(tool_exc)[:400]
+
+        if tool_error:
+            trace.append(TraceEvent(
+                ts=datetime.now(timezone.utc).isoformat(),
+                event="tool_error",
+                detail={"name": tool_name, "error": tool_error},
+            ))
+            messages.append({"role": "assistant", "content": raw_text})
+            messages.append({
+                "role": "user",
+                "content": (
+                    f"Tool '{tool_name}' returned an error: {tool_error}. "
+                    "Try a different approach, use a different tool, or return a final_answer explaining what happened."
+                ),
+            })
+            continue
+
         trace.append(TraceEvent(
             ts=datetime.now(timezone.utc).isoformat(),
             event="tool_result",
