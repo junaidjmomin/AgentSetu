@@ -1,45 +1,106 @@
-"""
-Quick smoke test for the agentsetu_runner API.
-Sends a tutor AgentSpec + a user question and prints the answer.
-"""
+import { NextRequest, NextResponse } from "next/server"
+import { readAgent, writeAgent, deleteAgentRedis } from "@/lib/storage/redis"
+import { generateId } from "@/lib/uuid"
+import type { AgentOnchain, AgentRecord, AgentSpec } from "@/lib/types"
 
-import json
-import urllib.request
+type RouteCtx = { params: Promise<{ id: string }> }
 
-URL = "http://127.0.0.1:8000/run"
-
-payload = {
-    "spec": {
-        "name": "Math Tutor",
-        "description": "A patient math tutor for high school students.",
-        "tags": ["math", "tutor", "education"],
-        "prompt": (
-            "You are a patient and encouraging high school math tutor. "
-            "Explain concepts clearly, use simple language, and walk through "
-            "problems step by step. Always check if the student understood."
-        ),
-        "policy": {
-            "ask_clarifying_questions": False,
-            "refuse_to_guess": False,
-            "output_format": "plain",
-            "temperature": 0.5,
-        },
-        "model_choice": "openai/qwen/qwen-2.5-7b-instruct",
-    },
-    "message": "Can you explain how to solve a quadratic equation using the quadratic formula?",
-    "session_id": "tutor-test-001",
+export async function GET(_req: NextRequest, ctx: RouteCtx) {
+  const { id } = await ctx.params
+  const agent = await readAgent(id)
+  if (!agent) {
+    return NextResponse.json({ error: "not_found", detail: "Agent not found." }, { status: 404 })
+  }
+  return NextResponse.json(agent)
 }
 
-data = json.dumps(payload).encode("utf-8")
-req = urllib.request.Request(URL, data=data, headers={"Content-Type": "application/json"})
+/** DELETE returns JSON so client apiFetch can parse the body. */
+export async function DELETE(_req: NextRequest, ctx: RouteCtx) {
+  const { id } = await ctx.params
+  const existed = await deleteAgentRedis(id)
+  if (!existed) {
+    return NextResponse.json({ error: "not_found", detail: "Agent not found." }, { status: 404 })
+  }
+  return NextResponse.json({ ok: true })
+}
 
-print("Sending request to", URL)
-print("-" * 60)
+export async function PATCH(req: NextRequest, ctx: RouteCtx) {
+  const { id } = await ctx.params
+  const existing = await readAgent(id)
+  if (!existing) {
+    return NextResponse.json({ error: "not_found", detail: "Agent not found." }, { status: 404 })
+  }
 
-with urllib.request.urlopen(req, timeout=60) as resp:
-    result = json.loads(resp.read().decode("utf-8"))
+  let body: Record<string, unknown>
+  try {
+    body = await req.json()
+  } catch {
+    return NextResponse.json({ error: "invalid_request", detail: "Request body must be valid JSON." }, { status: 400 })
+  }
 
-print("Answer:\n")
-print(result["answer"])
-print("-" * 60)
-print("Session ID:", result["session_id"])
+  const now = new Date().toISOString()
+
+  if (body.duplicate === true) {
+    const dup: AgentRecord = {
+      id: generateId(),
+      createdAt: now,
+      updatedAt: now,
+      spec: existing.spec,
+      stats: { runs: 0, lastRunAt: null },
+      ui: { favorite: false, colorTag: existing.ui.colorTag },
+    }
+    await writeAgent(dup)
+    return NextResponse.json(dup)
+  }
+
+  if (body.toggleFavorite === true) {
+    const updated: AgentRecord = {
+      ...existing,
+      updatedAt: now,
+      ui: { ...existing.ui, favorite: !existing.ui.favorite },
+    }
+    await writeAgent(updated)
+    return NextResponse.json(updated)
+  }
+
+  if (body.incrementRuns === true) {
+    const updated: AgentRecord = {
+      ...existing,
+      updatedAt: now,
+      stats: {
+        runs: existing.stats.runs + 1,
+        lastRunAt: now,
+      },
+    }
+    await writeAgent(updated)
+    return NextResponse.json(updated)
+  }
+
+  if (body.onchain && typeof body.onchain === "object") {
+    const on = body.onchain as Record<string, unknown>
+    const onchain: AgentOnchain = {
+      tokenId: Number(on.tokenId),
+      chainId: Number(on.chainId),
+      agentBrainAddress: String(on.agentBrainAddress ?? ""),
+    }
+    const updated: AgentRecord = {
+      ...existing,
+      updatedAt: now,
+      onchain,
+    }
+    await writeAgent(updated)
+    return NextResponse.json(updated)
+  }
+
+  if (body.spec) {
+    const updated: AgentRecord = {
+      ...existing,
+      updatedAt: now,
+      spec: body.spec as AgentSpec,
+    }
+    await writeAgent(updated)
+    return NextResponse.json(updated)
+  }
+
+  return NextResponse.json({ error: "invalid_request", detail: "No recognized patch operation." }, { status: 400 })
+}
