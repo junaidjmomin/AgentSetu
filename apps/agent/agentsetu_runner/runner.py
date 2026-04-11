@@ -307,7 +307,44 @@ def _extract_json_object(text: str) -> dict[str, Any]:
     if start == -1 or end == -1 or end <= start:
         raise ValueError("Model did not return a JSON object.")
 
-    return json.loads(cleaned[start:end + 1])
+    fragment = cleaned[start:end + 1]
+
+    # Qwen 7B often puts literal newlines/tabs inside JSON string values.
+    # Sanitize control characters that break json.loads by replacing them
+    # inside string values only (between quotes).
+    try:
+        return json.loads(fragment)
+    except json.JSONDecodeError:
+        # Replace unescaped control chars with their escaped forms
+        sanitized = ""
+        in_string = False
+        escape_next = False
+        for ch in fragment:
+            if escape_next:
+                sanitized += ch
+                escape_next = False
+                continue
+            if ch == '\\' and in_string:
+                sanitized += ch
+                escape_next = True
+                continue
+            if ch == '"':
+                in_string = not in_string
+                sanitized += ch
+                continue
+            if in_string and ord(ch) < 32:
+                # Replace control chars with escaped versions
+                if ch == '\n':
+                    sanitized += '\\n'
+                elif ch == '\r':
+                    sanitized += '\\r'
+                elif ch == '\t':
+                    sanitized += '\\t'
+                else:
+                    sanitized += ' '
+                continue
+            sanitized += ch
+        return json.loads(sanitized)
 
 
 async def _complete_messages(messages: list[dict[str, str]], spec: AgentSpec) -> str:
