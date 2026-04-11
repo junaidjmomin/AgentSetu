@@ -153,32 +153,87 @@ def read_saved_agent(agent_id: str) -> dict[str, Any]:
 
 
 def search_web(query: str, limit: int = 5) -> list[dict[str, str]]:
-    """Search public web results for current information."""
+    """Search the web using multiple fallback engines. Returns list of {title, url}."""
 
-    response = requests.get(
-        f"https://html.duckduckgo.com/html/?q={quote(query)}",
-        headers={"User-Agent": "AgentSetu/1.0"},
+    cap = max(1, min(limit, 8))
+
+    # --- Try DuckDuckGo HTML first ---
+    try:
+        ddg_headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Accept-Language": "en-US,en;q=0.9",
+        }
+        response = requests.get(
+            f"https://html.duckduckgo.com/html/?q={quote(query)}",
+            headers=ddg_headers,
+            timeout=REQUEST_TIMEOUT_SECONDS,
+        )
+        if response.status_code == 200:
+            results: list[dict[str, str]] = []
+            for raw_href, raw_title in DDG_RESULT_RE.findall(response.text):
+                href = html.unescape(raw_href)
+                parsed = urlparse(href)
+                if parsed.netloc.endswith("duckduckgo.com"):
+                    redirected = parse_qs(parsed.query).get("uddg", [])
+                    if redirected:
+                        href = unquote(redirected[0])
+                title = _clean_text(raw_title, limit=300)
+                if title and href and not urlparse(href).netloc.endswith("duckduckgo.com"):
+                    results.append({"title": title, "url": href})
+                    if len(results) >= cap:
+                        break
+            if results:
+                return results
+    except Exception:
+        pass
+
+    # --- Fallback: HackerNews search via Algolia ---
+    try:
+        hn_resp = requests.get(
+            f"https://hn.algolia.com/api/v1/search?query={quote(query)}&tags=story&hitsPerPage={cap}",
+            timeout=REQUEST_TIMEOUT_SECONDS,
+        )
+        if hn_resp.status_code == 200:
+            hits = hn_resp.json().get("hits", [])
+            results = []
+            for hit in hits:
+                title = hit.get("title", "").strip()
+                url = hit.get("url") or f"https://news.ycombinator.com/item?id={hit.get('objectID', '')}"
+                if title:
+                    results.append({"title": title, "url": url})
+            if results:
+                return results
+    except Exception:
+        pass
+
+    return []
+
+
+def get_hn_top_stories(limit: int = 5) -> list[dict[str, str]]:
+    """Get top stories from Hacker News right now. Returns list of {title, url, score}."""
+    cap = max(1, min(limit, 10))
+    ids_resp = requests.get(
+        "https://hacker-news.firebaseio.com/v0/topstories.json",
         timeout=REQUEST_TIMEOUT_SECONDS,
     )
-    response.raise_for_status()
+    ids_resp.raise_for_status()
+    story_ids = ids_resp.json()[:cap]
 
-    results: list[dict[str, str]] = []
-    for raw_href, raw_title in DDG_RESULT_RE.findall(response.text):
-        href = html.unescape(raw_href)
-        parsed = urlparse(href)
-        if parsed.netloc.endswith("duckduckgo.com"):
-            redirected = parse_qs(parsed.query).get("uddg", [])
-            if redirected:
-                href = unquote(redirected[0])
-
-        title = _clean_text(raw_title, limit=300)
-        if not title or not href:
+    results = []
+    for sid in story_ids:
+        try:
+            item = requests.get(
+                f"https://hacker-news.firebaseio.com/v0/item/{sid}.json",
+                timeout=10,
+            ).json()
+            results.append({
+                "title": item.get("title", ""),
+                "url": item.get("url", f"https://news.ycombinator.com/item?id={sid}"),
+                "score": str(item.get("score", 0)),
+                "by": item.get("by", ""),
+            })
+        except Exception:
             continue
-
-        results.append({"title": title, "url": href})
-        if len(results) >= max(1, min(limit, 8)):
-            break
-
     return results
 
 
@@ -365,6 +420,11 @@ def _builtin_tool_definitions() -> dict[str, BuiltinToolDefinition]:
         "search_web": BuiltinToolDefinition(
             name="search_web",
             factory=lambda: FunctionTool(search_web),
+            requires_approval=True,
+        ),
+        "get_hn_top_stories": BuiltinToolDefinition(
+            name="get_hn_top_stories",
+            factory=lambda: FunctionTool(get_hn_top_stories),
             requires_approval=True,
         ),
         "fetch_url": BuiltinToolDefinition(

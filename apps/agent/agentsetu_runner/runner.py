@@ -270,6 +270,7 @@ _TOOL_SIGNATURES: dict[str, str] = {
     "get_token_owner": 'get_token_owner(token_id: int) → dict  — get NFT owner from AgentBrain contract',
     "search_saved_agents": 'search_saved_agents(query: str, limit: int = 5) → list  — search local saved agents',
     "read_saved_agent": 'read_saved_agent(agent_id: str) → dict  — read a saved agent by id',
+    "get_hn_top_stories": 'get_hn_top_stories(limit: int = 5) → list  — get top Hacker News stories right now',
 }
 
 

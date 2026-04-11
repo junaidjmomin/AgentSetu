@@ -15,6 +15,7 @@ export type BuiltinToolName =
   | "http_request"
   | "get_native_balance"
   | "get_token_owner"
+  | "get_hn_top_stories"
 
 export interface AgentTool {
   name: BuiltinToolName
@@ -141,6 +142,13 @@ export const AVAILABLE_TOOLS: Array<{
     label: "Read token owner",
     category: "blockchain",
     description: "Check who owns an Agent NFT token on the configured chain.",
+    requiresApproval: true,
+  },
+  {
+    name: "get_hn_top_stories",
+    label: "Hacker News top stories",
+    category: "web",
+    description: "Fetch live top stories from Hacker News right now.",
     requiresApproval: true,
   },
 ]
