@@ -3,7 +3,7 @@
  * All functions are async. Call from client components using await or .then().
  */
 
-import type { AgentRecord, AgentOnchain, AgentSpec } from "@/lib/types"
+import type { AgentRecord, AgentOnchain, AgentSpec, AgentTool, BuiltinToolName } from "@/lib/types"
 import { generateId } from "@/lib/uuid"
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -142,8 +142,22 @@ function normalizeSpec(obj: Record<string, unknown>): AgentSpec | null {
         : "plain") as "plain" | "bullets" | "json",
       temperature: typeof policy.temperature === "number" ? Number(policy.temperature) : undefined,
       max_output_tokens: typeof policy.max_output_tokens === "number" ? Number(policy.max_output_tokens) : undefined,
+      require_tool_approval: Boolean(policy.require_tool_approval ?? false),
     },
     model_choice: String(obj.model_choice ?? ""),
+    tools: Array.isArray(obj.tools)
+      ? (obj.tools as unknown[]).flatMap((item): AgentTool[] => {
+        if (!item || typeof item !== "object") return []
+        const tool = item as Record<string, unknown>
+        const name = String(tool.name ?? "")
+        if (!name) return []
+        return [{
+          name: name as BuiltinToolName,
+          require_confirmation: Boolean(tool.require_confirmation ?? false),
+        }]
+      })
+      : [],
+    tools_code: typeof obj.tools_code === "string" ? obj.tools_code : "",
   }
 }
 

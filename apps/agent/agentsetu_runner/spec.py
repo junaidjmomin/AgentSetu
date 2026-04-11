@@ -8,7 +8,7 @@ main.py and runner.py without circular dependencies.
 from __future__ import annotations
 
 import uuid
-from typing import Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -35,6 +35,7 @@ class PolicyToggles(BaseModel):
     output_format: str = "plain"
     max_output_tokens: Optional[int] = Field(default=None, ge=1, le=8192)
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
+    require_tool_approval: bool = False
 
     @field_validator("output_format")
     @classmethod
@@ -43,6 +44,13 @@ class PolicyToggles(BaseModel):
         if v not in allowed:
             raise ValueError(f"output_format must be one of {allowed}")
         return v
+
+
+class AgentTool(BaseModel):
+    """Built-in tool configuration supplied by the frontend."""
+
+    name: str = Field(min_length=1)
+    require_confirmation: bool = False
 
 
 class AgentSpec(BaseModel):
@@ -65,6 +73,23 @@ class AgentSpec(BaseModel):
     prompt: str = Field(min_length=1)
     policy: PolicyToggles = Field(default_factory=PolicyToggles)
     model_choice: str = ""
+    tools: list[AgentTool] = Field(default_factory=list)
+    tools_code: str = ""
+
+
+class ToolApproval(BaseModel):
+    """Approval payload for enabling sensitive tools during a run."""
+
+    approved: bool = False
+    scope: Literal["run", "session"] = "session"
+
+
+class TraceEvent(BaseModel):
+    """Structured execution trace returned to the frontend."""
+
+    ts: str
+    event: str
+    detail: dict[str, Any] = Field(default_factory=dict)
 
 
 class RunRequest(BaseModel):
@@ -80,6 +105,7 @@ class RunRequest(BaseModel):
     spec: AgentSpec
     message: str = Field(min_length=1)
     session_id: Optional[str] = None
+    tool_approval: Optional[ToolApproval] = None
 
     def effective_session_id(self) -> str:
         """Returns the provided session_id or a freshly generated UUID."""
@@ -97,3 +123,4 @@ class RunResponse(BaseModel):
 
     answer: str
     session_id: str
+    trace: list[TraceEvent] = Field(default_factory=list)

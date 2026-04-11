@@ -19,7 +19,7 @@ import { AgentForm, DEFAULT_FORM, FormState, formToSpec, specToForm } from "@/co
 import { ReceiptAccordion } from "@/components/ReceiptPanel"
 import { TraceAccordion } from "@/components/TracePanel"
 import { renderAnswer } from "@/lib/render"
-import { ChatMessage, MODELS, Receipt, RunRequest, TraceEvent, AgentSpec } from "@/lib/types"
+import { agentNeedsToolApproval, ChatMessage, MODELS, Receipt, RunRequest, TraceEvent, AgentSpec, toolLabel } from "@/lib/types"
 import { createAgent, getAgent, updateAgent } from "@/lib/storage"
 
 // ─── Example presets (loaded via ?example= param) ────────────────────────────
@@ -55,6 +55,17 @@ const EXAMPLE_SPECS: Record<string, AgentSpec> = {
 
 interface ParamState { example?: string; id?: string }
 
+function readLocalValue(key: string): string | null {
+  if (typeof window === "undefined") return null
+  return window.localStorage.getItem(key)
+}
+
+function writeLocalValue(key: string, value: string | null) {
+  if (typeof window === "undefined") return
+  if (value) window.localStorage.setItem(key, value)
+  else window.localStorage.removeItem(key)
+}
+
 function ParamReader({ onParams }: { onParams: (p: ParamState) => void }) {
   const searchParams = useSearchParams()
   useEffect(() => {
@@ -84,6 +95,8 @@ function BuilderPageInner() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [inputMessage, setInputMessage] = useState("")
   const [isLoading, setIsLoading] = useState(false)
+  const [sessionId, setSessionId] = useState<string | null>(null)
+  const [toolApprovalGranted, setToolApprovalGranted] = useState(false)
 
   // Import JSON dialog
   const [importOpen, setImportOpen] = useState(false)
@@ -94,6 +107,16 @@ function BuilderPageInner() {
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
   const spec = useMemo(() => formToSpec(form), [form])
+  const needsToolApproval = useMemo(() => agentNeedsToolApproval(spec), [spec])
+  const enabledToolLabels = useMemo(() => {
+    const builtin = (spec.tools ?? []).map(tool => toolLabel(tool.name))
+    return spec.tools_code?.trim() ? [...builtin, "Custom Python tools"] : builtin
+  }, [spec])
+  const sessionStorageKey = useMemo(
+    () => agentId ? `agentsetu:builder:${agentId}:session` : "agentsetu:builder:draft:session",
+    [agentId]
+  )
+  const approvalStorageKey = `${sessionStorageKey}:approval`
 
   const hasUnsavedChanges = useMemo(() => {
     if (!agentId) return false
@@ -109,12 +132,14 @@ function BuilderPageInner() {
           setForm(specToForm(record.spec))
           setAgentId(record.id)
           savedSpecJson.current = JSON.stringify(record.spec)
+          setMessages([])
         }
       })
       return
     }
     if (example && EXAMPLE_SPECS[example]) {
       setForm(specToForm(EXAMPLE_SPECS[example]))
+      setMessages([])
     }
   }, [])
 
@@ -123,9 +148,24 @@ function BuilderPageInner() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [messages, isLoading])
 
+  useEffect(() => {
+    setSessionId(readLocalValue(sessionStorageKey))
+    setToolApprovalGranted(readLocalValue(approvalStorageKey) === "1")
+  }, [sessionStorageKey, approvalStorageKey])
+
+  useEffect(() => {
+    writeLocalValue(sessionStorageKey, sessionId)
+  }, [sessionId, sessionStorageKey])
+
+  useEffect(() => {
+    writeLocalValue(approvalStorageKey, toolApprovalGranted ? "1" : null)
+  }, [approvalStorageKey, toolApprovalGranted])
+
   // ─── Form change handler ────────────────────────────────────────────────────
   const set = useCallback(<K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm(prev => ({ ...prev, [key]: value }))
+    setSessionId(null)
+    setToolApprovalGranted(false)
   }, [])
 
   // ─── Save / Save As ─────────────────────────────────────────────────────────
@@ -164,6 +204,8 @@ function BuilderPageInner() {
     setMessages([])
     setInputMessage("")
     setAgentId(null)
+    setSessionId(null)
+    setToolApprovalGranted(false)
     savedSpecJson.current = ""
   }
 
@@ -199,7 +241,7 @@ function BuilderPageInner() {
   // ─── Send message ────────────────────────────────────────────────────────────
 
   const handleSend = async () => {
-    if (!inputMessage.trim() || isLoading) return
+    if (!inputMessage.trim() || isLoading || (needsToolApproval && !toolApprovalGranted)) return
 
     const userMsg: ChatMessage = {
       id: crypto.randomUUID(),
@@ -213,7 +255,8 @@ function BuilderPageInner() {
     setIsLoading(true)
 
     const startTime = Date.now()
-    const sessionId = crypto.randomUUID()
+    const activeSessionId = sessionId ?? crypto.randomUUID()
+    if (!sessionId) setSessionId(activeSessionId)
 
     const traceStart: TraceEvent = {
       ts: new Date().toISOString(),
@@ -222,7 +265,12 @@ function BuilderPageInner() {
     }
 
     try {
-      const request: RunRequest = { spec, message: userMsg.content, session_id: sessionId }
+      const request: RunRequest = {
+        spec,
+        message: userMsg.content,
+        session_id: activeSessionId,
+        tool_approval: needsToolApproval ? { approved: toolApprovalGranted, scope: "session" } : undefined,
+      }
       const res = await fetch("/api/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -255,10 +303,11 @@ function BuilderPageInner() {
         detail: { session_id: data.session_id, answer_length: data.answer.length, response_time_ms: responseTimeMs },
       }
 
+      const backendTrace = Array.isArray(data.trace) ? data.trace : []
       setMessages(prev => [...prev, {
         id: crypto.randomUUID(), role: "assistant",
         content: data.answer, timestamp: new Date(),
-        receipt, trace: [traceStart, traceEnd],
+        receipt, trace: [traceStart, ...backendTrace, traceEnd],
       }])
     } catch (err) {
       setMessages(prev => [...prev, {
@@ -394,10 +443,15 @@ function BuilderPageInner() {
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-semibold" style={{ color: "#4C1D95" }}>Run Agent</h2>
               <Badge variant="secondary" className="bg-purple-100 text-purple-700 border-purple-200">{MODELS.find(m => m.value === spec.model_choice)?.label ?? spec.model_choice}</Badge>
+              {enabledToolLabels.length > 0 && (
+                <Badge variant="secondary" className="bg-white text-gray-700 border-gray-200">
+                  {enabledToolLabels.length} tool{enabledToolLabels.length !== 1 ? "s" : ""}
+                </Badge>
+              )}
             </div>
             {messages.length > 0 && (
               <button
-                onClick={() => setMessages([])}
+                onClick={() => { setMessages([]); setSessionId(null); setToolApprovalGranted(false) }}
                 className="text-xs text-gray-400 hover:text-purple-600 transition-colors"
               >
                 Clear chat
@@ -431,9 +485,25 @@ function BuilderPageInner() {
 
           {/* Input */}
           <div className="px-5 py-4 shrink-0" style={{ borderTop: "1px solid #EDE9FE" }}>
+            {needsToolApproval && !toolApprovalGranted && (
+              <div className="mb-3 flex items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
+                <div className="text-xs text-amber-800">
+                  Approve tool access for this session before running web, API, blockchain, or custom tools.
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setToolApprovalGranted(true)}
+                  className="border-amber-300 text-amber-800 hover:bg-amber-100"
+                >
+                  Approve tools
+                </Button>
+              </div>
+            )}
             <div className="flex gap-2">
               <Textarea
-                placeholder="Send a message..."
+                placeholder={needsToolApproval && !toolApprovalGranted ? "Approve tool access before sending..." : "Send a message..."}
                 value={inputMessage}
                 onChange={e => setInputMessage(e.target.value)}
                 onKeyDown={e => {
@@ -441,11 +511,11 @@ function BuilderPageInner() {
                 }}
                 rows={2}
                 className="resize-none flex-1 focus:border-purple-400 focus:ring-purple-400"
-                disabled={isLoading}
+                disabled={isLoading || (needsToolApproval && !toolApprovalGranted)}
               />
               <Button
                 onClick={handleSend}
-                disabled={isLoading || !inputMessage.trim()}
+                disabled={isLoading || !inputMessage.trim() || (needsToolApproval && !toolApprovalGranted)}
                 className="self-end h-9 w-9 p-0 text-white"
                 style={{ background: "#7C3AED" }}
                 size="icon"
