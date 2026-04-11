@@ -18,13 +18,15 @@ export default function MarketplacePage() {
   const [listings, setListings] = useState<ListingDisplay[]>([])
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState("")
+  const retryRef = React.useRef(0)
 
-  const fetchListings = useCallback(async () => {
+  const fetchListings = useCallback(async (isRetry = false) => {
     if (!contracts) return
     if (!publicClient) {
       setErrorMsg(`Could not create a public client for ${CHAIN_NAMES[contracts.chainId] ?? `chain ${contracts.chainId}`}.`)
       return
     }
+    if (!isRetry) { retryRef.current = 0 }
     setLoading(true)
     setErrorMsg("")
 
@@ -123,12 +125,20 @@ export default function MarketplacePage() {
       setListings(displayListings.filter(l => l.active))
     } catch (e: unknown) {
       const detail = e instanceof Error ? e.message.split("\n")[0] : "Failed to load listings"
-      if (detail === "HTTP request failed.") {
-        const chainLabel = CHAIN_NAMES[contracts.chainId] ?? `chain ${contracts.chainId}`
-        setErrorMsg(`Could not reach the RPC for ${chainLabel}. Check NEXT_PUBLIC_RPC_URL and your active network.`)
-      } else {
-        setErrorMsg(detail)
+      const isNetworkError = detail === "HTTP request failed." || detail.includes("fetch") || detail.includes("network")
+      // Auto-retry up to 3 times (with increasing delay) before surfacing the error
+      if (isNetworkError && retryRef.current < 3) {
+        retryRef.current += 1
+        const delay = retryRef.current * 1500
+        setTimeout(() => fetchListings(true), delay)
+        return // keep loading spinner, don't show error yet
       }
+      const chainLabel = CHAIN_NAMES[contracts.chainId] ?? `chain ${contracts.chainId}`
+      setErrorMsg(
+        isNetworkError
+          ? `Could not reach the RPC for ${chainLabel} after ${retryRef.current + 1} attempts. Check your network connection.`
+          : detail
+      )
     } finally {
       setLoading(false)
     }
