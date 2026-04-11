@@ -266,6 +266,7 @@ _TOOL_SIGNATURES: dict[str, str] = {
     "search_web": 'search_web(query: str, limit: int = 5, url: str = "") → list  — search web; pass url to search content related to that site',
     "fetch_url": 'fetch_url(url: str, max_chars: int = 2000) → dict  — fetch and clean a webpage (keep max_chars ≤ 2000)',
     "http_request": 'http_request(url: str, method: str = "GET", headers_json: str = "", body_json: str = "") → dict',
+    "submit_google_form_browser": 'submit_google_form_browser(form_url: str, actions_json: str, profile_name: str = "default", headless: bool = False, auth_wait_seconds: int = 120, wait_after_submit_ms: int = 4000) -> dict  — submit a Google Form in a real browser with a persistent profile; actions_json can be {"Email Address":"a@b.com"} or [{"type":"fill","label":"Full Name","value":"Ada","index":0},{"type":"submit","label":"Submit"}]',
     "get_native_balance": 'get_native_balance(address: str) → dict  — get ETH/native balance of a wallet',
     "get_token_owner": 'get_token_owner(token_id: int) → dict  — get NFT owner from AgentBrain contract',
     "search_saved_agents": 'search_saved_agents(query: str, limit: int = 5) → list  — search local saved agents',

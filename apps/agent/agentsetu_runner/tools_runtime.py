@@ -4,7 +4,9 @@ import html
 import inspect
 import json
 import math
+import os
 import re
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -25,6 +27,28 @@ DDG_RESULT_RE = re.compile(
     re.IGNORECASE,
 )
 OWNER_OF_SELECTOR = "6352211e"
+PLAYWRIGHT_PROFILE_DIR_ENV = "PLAYWRIGHT_PROFILE_DIR"
+PLAYWRIGHT_BROWSER_EXECUTABLE_ENV = "PLAYWRIGHT_BROWSER_EXECUTABLE_PATH"
+DEFAULT_BROWSER_EXECUTABLES = (
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+    r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe",
+)
+GOOGLE_FORM_SUCCESS_SIGNALS = (
+    "thank you for your response",
+    "your response has been recorded",
+    "response has been recorded",
+    "we have received your registration",
+)
+GOOGLE_SIGN_IN_TEXT_SIGNALS = (
+    "forgot email",
+    "to continue to forms",
+    "use your google account",
+    "choose an account",
+)
 
 
 @dataclass(frozen=True)
@@ -87,6 +111,55 @@ def _web_env() -> dict[str, str]:
 def _default_rpc_url() -> str:
     env = _web_env()
     return env.get("NEXT_PUBLIC_RPC_URL", "")
+
+
+def _playwright_profiles_root() -> Path:
+    configured = os.getenv(PLAYWRIGHT_PROFILE_DIR_ENV, "").strip()
+    if configured:
+        return Path(configured).expanduser()
+    return _project_root() / ".data" / "playwright-profiles"
+
+
+def _browser_profile_dir(profile_name: str) -> Path:
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "-", profile_name.strip()).strip(".-")
+    if not safe_name:
+        safe_name = "default"
+    target = _playwright_profiles_root() / safe_name
+    target.mkdir(parents=True, exist_ok=True)
+    return target
+
+
+def _resolve_browser_executable() -> str:
+    configured = os.getenv(PLAYWRIGHT_BROWSER_EXECUTABLE_ENV, "").strip()
+    if configured:
+        path = Path(configured).expanduser()
+        if path.exists():
+            return str(path)
+        raise ValueError(
+            f"{PLAYWRIGHT_BROWSER_EXECUTABLE_ENV} points to a missing file: {configured}"
+        )
+
+    for candidate in DEFAULT_BROWSER_EXECUTABLES:
+        if Path(candidate).exists():
+            return candidate
+
+    raise ValueError(
+        "No supported browser executable was found. Install Chrome, Edge, or Brave, "
+        f"or set {PLAYWRIGHT_BROWSER_EXECUTABLE_ENV}."
+    )
+
+
+def _import_playwright_sync():
+    try:
+        from playwright.sync_api import Error as PlaywrightError
+        from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+        from playwright.sync_api import sync_playwright
+    except ImportError as exc:
+        raise ValueError(
+            "Playwright is not installed in apps/agent/.venv. "
+            r"Run: .venv\Scripts\python -m pip install playwright"
+        ) from exc
+    return sync_playwright, PlaywrightError, PlaywrightTimeoutError
 
 
 def _clean_text(raw_html: str, limit: int = 4000) -> str:
@@ -412,6 +485,299 @@ def http_request(
     }
 
 
+def _normalise_browser_actions(actions_json: str) -> list[dict[str, Any]]:
+    if not actions_json.strip():
+        return []
+
+    payload = json.loads(actions_json)
+    actions: list[dict[str, Any]] = []
+
+    if isinstance(payload, dict):
+        for label, value in payload.items():
+            if isinstance(value, list):
+                for index, item in enumerate(value):
+                    actions.append({
+                        "type": "fill",
+                        "label": str(label),
+                        "value": str(item),
+                        "index": index,
+                    })
+            else:
+                actions.append({
+                    "type": "fill",
+                    "label": str(label),
+                    "value": str(value),
+                    "index": 0,
+                })
+        return actions
+
+    if not isinstance(payload, list):
+        raise ValueError("actions_json must decode to an object or a list of action objects.")
+
+    for raw_action in payload:
+        if not isinstance(raw_action, dict):
+            raise ValueError("Each browser action must be an object.")
+
+        action_type = str(
+            raw_action.get("type")
+            or raw_action.get("action")
+            or ("fill" if "value" in raw_action else "")
+        ).strip().lower()
+        if not action_type:
+            raise ValueError("Each browser action needs a type.")
+
+        actions.append({
+            "type": action_type,
+            "label": str(raw_action.get("label", "")).strip(),
+            "value": raw_action.get("value"),
+            "index": int(raw_action.get("index", 0) or 0),
+        })
+
+    return actions
+
+
+def _locator_if_present(locator, index: int = 0):
+    try:
+        count = locator.count()
+    except Exception:
+        return None
+    if count <= index:
+        return None
+    return locator.nth(index)
+
+
+def _first_present_locator(candidates: list[Any], index: int = 0):
+    for locator in candidates:
+        chosen = _locator_if_present(locator, index=index)
+        if chosen is not None:
+            return chosen
+    return None
+
+
+def _google_sign_in_required(current_url: str, body_text: str) -> bool:
+    lower_url = current_url.lower()
+    lower_text = body_text.lower()
+    if "accounts.google.com" in lower_url or "servicelogin" in lower_url:
+        return True
+    return all(signal in lower_text for signal in GOOGLE_SIGN_IN_TEXT_SIGNALS[:2]) or any(
+        signal in lower_text for signal in GOOGLE_SIGN_IN_TEXT_SIGNALS[2:]
+    )
+
+
+def _safe_body_text(page) -> str:
+    try:
+        return page.locator("body").inner_text(timeout=5000)
+    except Exception:
+        return ""
+
+
+def _wait_for_google_auth(page, auth_wait_seconds: int) -> tuple[bool, str]:
+    body_text = _safe_body_text(page)
+    if not _google_sign_in_required(page.url, body_text):
+        return False, body_text
+
+    if auth_wait_seconds <= 0:
+        return True, body_text
+
+    deadline = time.time() + auth_wait_seconds
+    while time.time() < deadline:
+        page.wait_for_timeout(2000)
+        body_text = _safe_body_text(page)
+        if not _google_sign_in_required(page.url, body_text):
+            return False, body_text
+
+    return True, body_text
+
+
+def _find_textbox(page, label: str, index: int = 0):
+    escaped_label = label.replace('"', '\\"')
+    candidates = [
+        page.get_by_role("textbox", name=label, exact=False),
+        page.get_by_label(label, exact=False),
+        page.locator(
+            "xpath="
+            f"(//div[contains(@class,'Qr7Oae')][.//*[normalize-space()=\"{escaped_label}\"]])[{index + 1}]"
+            "//textarea | "
+            f"(//div[contains(@class,'Qr7Oae')][.//*[normalize-space()=\"{escaped_label}\"]])[{index + 1}]"
+            "//input[not(@type='hidden')]"
+        ),
+    ]
+    locator = _first_present_locator(candidates, index=index)
+    if locator is None:
+        raise ValueError(f"Could not find a fillable field labeled '{label}'.")
+    return locator
+
+
+def _find_click_target(page, label: str, index: int = 0):
+    candidates = [
+        page.get_by_role("button", name=label, exact=False),
+        page.get_by_role("link", name=label, exact=False),
+        page.get_by_role("radio", name=label, exact=False),
+        page.get_by_role("checkbox", name=label, exact=False),
+        page.get_by_text(label, exact=False),
+    ]
+    locator = _first_present_locator(candidates, index=index)
+    if locator is None:
+        raise ValueError(f"Could not find a clickable control labeled '{label}'.")
+    return locator
+
+
+def _find_combobox(page, label: str, index: int = 0):
+    candidates = [
+        page.get_by_role("combobox", name=label, exact=False),
+        page.get_by_label(label, exact=False),
+    ]
+    locator = _first_present_locator(candidates, index=index)
+    if locator is None:
+        raise ValueError(f"Could not find a combobox labeled '{label}'.")
+    return locator
+
+
+def _run_browser_action(page, action: dict[str, Any]) -> None:
+    action_type = str(action.get("type", "")).strip().lower()
+    label = str(action.get("label", "")).strip()
+    value = action.get("value")
+    index = int(action.get("index", 0) or 0)
+
+    if action_type == "fill":
+        if not label:
+            raise ValueError("Browser fill actions need a label.")
+        locator = _find_textbox(page, label, index=index)
+        locator.click()
+        locator.fill("" if value is None else str(value))
+        return
+
+    if action_type == "select":
+        if not label:
+            raise ValueError("Browser select actions need a label.")
+        locator = _find_combobox(page, label, index=index)
+        locator.click()
+        option_label = "" if value is None else str(value)
+        option = _first_present_locator([
+            page.get_by_role("option", name=option_label, exact=False),
+            page.get_by_text(option_label, exact=False),
+        ])
+        if option is None:
+            raise ValueError(f"Could not find option '{option_label}' for '{label}'.")
+        option.click()
+        return
+
+    if action_type in {"click", "choose", "check"}:
+        target_label = label or ("" if value is None else str(value))
+        if not target_label:
+            raise ValueError(f"Browser {action_type} actions need a label.")
+        locator = _find_click_target(page, target_label, index=index)
+        locator.click(force=True)
+        return
+
+    if action_type == "submit":
+        submit_label = label or "Submit"
+        locator = _find_click_target(page, submit_label, index=index)
+        locator.click(force=True)
+        return
+
+    raise ValueError(f"Unsupported browser action type '{action_type}'.")
+
+
+def submit_google_form_browser(
+    form_url: str,
+    actions_json: str,
+    profile_name: str = "default",
+    headless: bool = False,
+    auth_wait_seconds: int = 120,
+    wait_after_submit_ms: int = 4000,
+) -> dict[str, Any]:
+    """
+    Submit a Google Form in a real browser using a persistent profile.
+
+    actions_json may be:
+      - a JSON object mapping labels to values, e.g. {"Email":"a@b.com"}
+      - or a JSON list of action objects, e.g.
+        [{"type":"fill","label":"Full Name","value":"Ada"},{"type":"submit","label":"Submit"}]
+    """
+
+    sync_playwright, PlaywrightError, PlaywrightTimeoutError = _import_playwright_sync()
+    browser_executable = _resolve_browser_executable()
+    profile_dir = _browser_profile_dir(profile_name)
+    actions = _normalise_browser_actions(actions_json)
+
+    with sync_playwright() as playwright:
+        context = None
+        try:
+            context = playwright.chromium.launch_persistent_context(
+                user_data_dir=str(profile_dir),
+                executable_path=browser_executable,
+                headless=headless,
+                viewport={"width": 1440, "height": 960},
+                args=["--disable-blink-features=AutomationControlled"],
+            )
+            context.set_default_timeout(15000)
+
+            page = context.pages[0] if context.pages else context.new_page()
+            page.goto(form_url, wait_until="domcontentloaded", timeout=30000)
+            page.wait_for_timeout(1000)
+
+            auth_required, initial_body = _wait_for_google_auth(page, auth_wait_seconds)
+            if auth_required:
+                return {
+                    "ok": False,
+                    "auth_required": True,
+                    "status": "sign_in_required",
+                    "current_url": page.url,
+                    "title": page.title(),
+                    "profile_name": profile_name,
+                    "profile_dir": str(profile_dir),
+                    "browser_executable": browser_executable,
+                    "message": (
+                        "Google sign-in is required for this form. "
+                        "The browser profile was opened, but sign-in was not completed in time."
+                    ),
+                    "page_snippet": initial_body[:500],
+                }
+
+            for action in actions:
+                _run_browser_action(page, action)
+                page.wait_for_timeout(250)
+
+            if not any(action.get("type") in {"click", "submit"} for action in actions):
+                _find_click_target(page, "Submit").click(force=True)
+
+            page.wait_for_timeout(max(500, min(wait_after_submit_ms, 15000)))
+            body_text = _safe_body_text(page)
+            title = page.title()
+            success = any(signal in body_text.lower() for signal in GOOGLE_FORM_SUCCESS_SIGNALS)
+
+            return {
+                "ok": success,
+                "auth_required": False,
+                "status": "submitted" if success else "unknown_result",
+                "current_url": page.url,
+                "title": title,
+                "profile_name": profile_name,
+                "profile_dir": str(profile_dir),
+                "browser_executable": browser_executable,
+                "message": (
+                    "Google Form submitted successfully."
+                    if success
+                    else "The browser completed the submission flow, but the confirmation page was not recognized."
+                ),
+                "page_snippet": body_text[:1000],
+            }
+        except (PlaywrightTimeoutError, PlaywrightError) as exc:
+            return {
+                "ok": False,
+                "auth_required": False,
+                "status": "browser_error",
+                "profile_name": profile_name,
+                "profile_dir": str(profile_dir),
+                "browser_executable": browser_executable,
+                "message": str(exc),
+            }
+        finally:
+            if context is not None:
+                context.close()
+
+
 def _rpc_request(method: str, params: list[Any], rpc_url: str = "") -> Any:
     target_url = rpc_url or _default_rpc_url()
     if not target_url:
@@ -533,6 +899,11 @@ def _builtin_tool_definitions() -> dict[str, BuiltinToolDefinition]:
         "http_request": BuiltinToolDefinition(
             name="http_request",
             factory=lambda: FunctionTool(http_request),
+            requires_approval=True,
+        ),
+        "submit_google_form_browser": BuiltinToolDefinition(
+            name="submit_google_form_browser",
+            factory=lambda: FunctionTool(submit_google_form_browser),
             requires_approval=True,
         ),
         "get_native_balance": BuiltinToolDefinition(

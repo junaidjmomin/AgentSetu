@@ -13,6 +13,7 @@ export type BuiltinToolName =
   | "search_web"
   | "fetch_url"
   | "http_request"
+  | "submit_google_form_browser"
   | "get_native_balance"
   | "get_token_owner"
   | "get_hn_top_stories"
@@ -91,7 +92,7 @@ export const MODELS = [
 export const AVAILABLE_TOOLS: Array<{
   name: BuiltinToolName
   label: string
-  category: "workspace" | "web" | "api" | "blockchain"
+  category: "workspace" | "web" | "api" | "browser" | "blockchain"
   description: string
   requiresApproval: boolean
 }> = [
@@ -128,6 +129,13 @@ export const AVAILABLE_TOOLS: Array<{
     label: "Call an API",
     category: "api",
     description: "Send HTTP requests to external APIs for task execution.",
+    requiresApproval: true,
+  },
+  {
+    name: "submit_google_form_browser",
+    label: "Submit Google Form in browser",
+    category: "browser",
+    description: "Use a real persistent browser profile to fill and submit a Google Form, including forms that need Google sign-in.",
     requiresApproval: true,
   },
   {

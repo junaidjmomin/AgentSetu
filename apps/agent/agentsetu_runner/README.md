@@ -24,6 +24,8 @@ All dependencies are already installed in `apps/agent/.venv`:
 | `LLM_API_KEY` | Yes | - | 0G API key (`app-sk-...`) |
 | `PROXY_BASE_URL` | No | `https://compute-network-6.integratenetwork.work/v1/proxy` | 0G OpenAI-compatible proxy |
 | `DEFAULT_MODEL` | No | `openai/qwen/qwen-2.5-7b-instruct` | Fallback model when `model_choice` is empty |
+| `PLAYWRIGHT_BROWSER_EXECUTABLE_PATH` | No | auto-detect Chrome / Edge / Brave | Browser executable for Playwright-backed browser tools |
+| `PLAYWRIGHT_PROFILE_DIR` | No | `<repo>/.data/playwright-profiles` | Base directory for persistent browser profiles |
 
 Set these in the repo-root `.env` file (loaded automatically) or export them
 in your shell before starting.
@@ -125,3 +127,38 @@ Policy flags are injected as extra instructions appended to the system prompt.
 | `output_format: "bullets"` | Use bullet points. |
 | `temperature` | Passed to LiteLlm `temperature` |
 | `max_output_tokens` | Passed to LiteLlm `max_tokens` |
+
+---
+
+## Browser-backed Google Forms
+
+The runner includes a built-in tool named `submit_google_form_browser` for
+Google Forms that need a real browser session.
+
+What it does:
+
+- launches a persistent local browser profile using Playwright
+- can wait while you finish Google sign-in in the opened browser window
+- fills fields by visible label text
+- clicks `Submit` and reads the confirmation page
+
+Notes:
+
+- Install the Playwright Python package in `apps/agent/.venv` if it is missing
+- A local Chrome, Edge, or Brave install is required unless you configure a
+  different browser executable path
+- The first run may need you to sign in manually; later runs reuse the same
+  profile directory
+
+Example `actions_json`:
+
+```json
+[
+  { "type": "fill", "label": "Full Name", "value": "Ada Lovelace", "index": 0 },
+  { "type": "fill", "label": "Full Name", "value": "Ada Lovelace", "index": 1 },
+  { "type": "fill", "label": "Email Address", "value": "ada@example.com" },
+  { "type": "fill", "label": "Phone Number", "value": "9876543210" },
+  { "type": "fill", "label": "City", "value": "Mumbai" },
+  { "type": "submit", "label": "Submit" }
+]
+```
