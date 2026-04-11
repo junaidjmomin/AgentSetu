@@ -16,7 +16,7 @@ import { APP_CHAIN_ID, nativeTokenLabel } from "@/lib/web3"
 interface BidDialogProps {
   open: boolean
   onClose: () => void
-  onSuccess: () => void
+  onSuccess: (txHash?: string) => void
   tokenId: bigint
   marketplaceAddress: `0x${string}`
   chainId?: number
@@ -61,7 +61,7 @@ export function BidDialog({
       setStatus("confirming")
       await publicClient.waitForTransactionReceipt({ hash })
       setStatus("done")
-      onSuccess()
+      onSuccess(hash)
     } catch (e: unknown) {
       setErrorMsg(e instanceof Error ? e.message.split("\n")[0] : "Transaction failed")
       setStatus("error")
