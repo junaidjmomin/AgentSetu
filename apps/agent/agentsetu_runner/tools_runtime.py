@@ -182,12 +182,23 @@ def search_web(query: str, limit: int = 5) -> list[dict[str, str]]:
     return results
 
 
+_BOT_BLOCK_SIGNALS = [
+    "turnstile", "cf-browser-verification", "challenge-platform",
+    "captcha", "just a moment", "enable javascript and cookies",
+    "checking your browser", "ddos-guard", "ray id",
+]
+
+
 def fetch_url(url: str, max_chars: int = 2000) -> dict[str, str]:
     """Fetch and clean the contents of a webpage for downstream reasoning."""
 
     response = requests.get(
         url,
-        headers={"User-Agent": "AgentSetu/1.0"},
+        headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.5",
+        },
         timeout=REQUEST_TIMEOUT_SECONDS,
     )
     response.raise_for_status()
@@ -195,6 +206,20 @@ def fetch_url(url: str, max_chars: int = 2000) -> dict[str, str]:
     title_match = re.search(r"<title[^>]*>(.*?)</title>", response.text, re.IGNORECASE | re.DOTALL)
     title = _clean_text(title_match.group(1), limit=200) if title_match else ""
     body = _clean_text(response.text, limit=max(500, min(max_chars, 10000)))
+
+    # Detect bot-protection pages and return a clear error
+    body_lower = body.lower()
+    if any(signal in body_lower for signal in _BOT_BLOCK_SIGNALS):
+        return {
+            "url": url,
+            "title": title,
+            "content": "",
+            "error": (
+                f"This site ({url}) is blocking automated access (bot protection / CAPTCHA). "
+                "Try using search_web with a query like 'site:techcrunch.com latest news' instead."
+            ),
+        }
+
     return {
         "url": url,
         "title": title,

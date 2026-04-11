@@ -363,6 +363,7 @@ async def _run_tool_loop(request: RunRequest, session, resolved_tools) -> RunRes
 
     answer = ""
     tool_steps_used = 0  # only count actual tool calls, not error-recovery retries
+    seen_tool_calls: list[str] = []  # track (tool, args) to detect infinite loops
 
     for step in range(MAX_TOOL_STEPS):
         raw_text = await _complete_messages(messages, spec)
@@ -411,6 +412,28 @@ async def _run_tool_loop(request: RunRequest, session, resolved_tools) -> RunRes
         arguments = action.get("arguments", {})
         if not isinstance(arguments, dict):
             arguments = {}
+
+        # Detect repeated identical tool calls — break loop and summarise
+        call_fingerprint = f"{tool_name}:{json.dumps(arguments, sort_keys=True)}"
+        repeat_count = seen_tool_calls.count(call_fingerprint)
+        seen_tool_calls.append(call_fingerprint)
+        if repeat_count >= 1:
+            trace.append(TraceEvent(
+                ts=datetime.now(timezone.utc).isoformat(),
+                event="tool_error",
+                detail={"name": tool_name, "error": "repeated_call_detected"},
+            ))
+            messages.append({"role": "assistant", "content": raw_text})
+            messages.append({
+                "role": "user",
+                "content": (
+                    f"You have already called '{tool_name}' with the same arguments and got the same result. "
+                    "Do NOT call it again. The site may be blocking scraping. "
+                    "Use search_web instead if available, or return a final_answer with what you know so far. "
+                    'Return JSON only: {"thought": "...", "final_answer": "..."}'
+                ),
+            })
+            continue
 
         func = resolved_tools.callables.get(tool_name)
         if func is None:
