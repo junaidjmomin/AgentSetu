@@ -243,42 +243,93 @@ _BOT_BLOCK_SIGNALS = [
     "checking your browser", "ddos-guard", "ray id",
 ]
 
+_BROWSER_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.5",
+}
+
+
+def _is_bot_blocked(text: str) -> bool:
+    lower = text.lower()
+    return any(sig in lower for sig in _BOT_BLOCK_SIGNALS)
+
+
+def _extract_page(raw_html: str, max_chars: int) -> tuple[str, str]:
+    """Return (title, body) from raw HTML."""
+    title_match = re.search(r"<title[^>]*>(.*?)</title>", raw_html, re.IGNORECASE | re.DOTALL)
+    title = _clean_text(title_match.group(1), limit=200) if title_match else ""
+    body = _clean_text(raw_html, limit=max(500, min(max_chars, 10000)))
+    return title, body
+
 
 def fetch_url(url: str, max_chars: int = 2000) -> dict[str, str]:
-    """Fetch and clean the contents of a webpage for downstream reasoning."""
+    """
+    Fetch and clean the contents of any URL.
+    Automatically tries multiple strategies if the site blocks direct access:
+      1. Direct fetch with browser User-Agent
+      2. Google AMP cache (works for many news sites)
+      3. search_web fallback using the page title as query
+    Returns {url, title, content} on success or {url, error, suggestion} on failure.
+    """
+    cap = max(500, min(max_chars, 10000))
+    parsed = urlparse(url)
+    domain = parsed.netloc
 
-    response = requests.get(
-        url,
-        headers={
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            "Accept-Language": "en-US,en;q=0.5",
-        },
-        timeout=REQUEST_TIMEOUT_SECONDS,
-    )
-    response.raise_for_status()
+    # ── Strategy 1: Direct fetch ─────────────────────────────────────────────
+    try:
+        resp = requests.get(url, headers=_BROWSER_HEADERS, timeout=REQUEST_TIMEOUT_SECONDS)
+        if resp.status_code == 200:
+            title, body = _extract_page(resp.text, cap)
+            if not _is_bot_blocked(body) and len(body) > 100:
+                return {"url": url, "title": title, "content": body, "strategy": "direct"}
+            # Bot blocked — fall through to next strategy
+        elif resp.status_code in (403, 429):
+            pass  # fall through
+        else:
+            resp.raise_for_status()
+    except requests.RequestException:
+        pass
 
-    title_match = re.search(r"<title[^>]*>(.*?)</title>", response.text, re.IGNORECASE | re.DOTALL)
-    title = _clean_text(title_match.group(1), limit=200) if title_match else ""
-    body = _clean_text(response.text, limit=max(500, min(max_chars, 10000)))
+    # ── Strategy 2: Google AMP cache ─────────────────────────────────────────
+    # Works for many news/blog sites. Converts domain dots to dashes.
+    try:
+        amp_domain = domain.replace(".", "-")
+        path = parsed.path.rstrip("/") or ""
+        amp_url = f"https://{amp_domain}.cdn.ampproject.org/v/s/{domain}{path}"
+        resp = requests.get(amp_url, headers=_BROWSER_HEADERS, timeout=REQUEST_TIMEOUT_SECONDS)
+        if resp.status_code == 200:
+            title, body = _extract_page(resp.text, cap)
+            if not _is_bot_blocked(body) and len(body) > 100:
+                return {"url": url, "title": title, "content": body, "strategy": "amp_cache"}
+    except Exception:
+        pass
 
-    # Detect bot-protection pages and return a clear error
-    body_lower = body.lower()
-    if any(signal in body_lower for signal in _BOT_BLOCK_SIGNALS):
-        return {
-            "url": url,
-            "title": title,
-            "content": "",
-            "error": (
-                f"This site ({url}) is blocking automated access (bot protection / CAPTCHA). "
-                "Try using search_web with a query like 'site:techcrunch.com latest news' instead."
-            ),
-        }
+    # ── Strategy 3: Search web for this URL's content ────────────────────────
+    try:
+        query = f"{domain} {parsed.path.replace('/', ' ').strip()}"
+        search_results = search_web(query.strip(), limit=3)
+        if search_results:
+            return {
+                "url": url,
+                "title": f"Content from {domain}",
+                "content": "",
+                "strategy": "search_fallback",
+                "search_results": search_results,
+                "note": f"Direct fetch was blocked. Here are related search results for {domain}:",
+            }
+    except Exception:
+        pass
 
+    # ── All strategies failed ─────────────────────────────────────────────────
     return {
         "url": url,
-        "title": title,
-        "content": body,
+        "title": "",
+        "content": "",
+        "error": (
+            f"{domain} is blocking all automated access. "
+            f"Try: search_web(query='site:{domain} topic') or get_hn_top_stories() for news."
+        ),
     }
 
 
