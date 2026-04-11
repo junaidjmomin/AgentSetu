@@ -29,7 +29,7 @@ from .tools_runtime import resolve_tools
 logger = logging.getLogger(__name__)
 
 SESSION_HISTORY_KEY = "chat_history"
-MAX_TOOL_STEPS = 4
+MAX_TOOL_STEPS = 8
 
 
 class ToolApprovalRequiredError(RuntimeError):
@@ -362,6 +362,7 @@ async def _run_tool_loop(request: RunRequest, session, resolved_tools) -> RunRes
     messages.append({"role": "user", "content": request.message})
 
     answer = ""
+    tool_steps_used = 0  # only count actual tool calls, not error-recovery retries
 
     for step in range(MAX_TOOL_STEPS):
         raw_text = await _complete_messages(messages, spec)
@@ -382,7 +383,7 @@ async def _run_tool_loop(request: RunRequest, session, resolved_tools) -> RunRes
                     'or {"thought": "...", "final_answer": "..."}. No prose, no code fences.'
                 ),
             })
-            continue
+            continue  # does NOT increment tool_steps_used
 
         thought = str(payload.get("thought", "")).strip()
         if thought:
@@ -449,7 +450,9 @@ async def _run_tool_loop(request: RunRequest, session, resolved_tools) -> RunRes
                     "Try a different approach, use a different tool, or return a final_answer explaining what happened."
                 ),
             })
-            continue
+            continue  # does NOT increment tool_steps_used
+
+        tool_steps_used += 1
 
         trace.append(TraceEvent(
             ts=datetime.now(timezone.utc).isoformat(),
