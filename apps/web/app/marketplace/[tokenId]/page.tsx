@@ -4,15 +4,15 @@ import React, { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { formatEther } from "viem"
-import { usePublicClient } from "wagmi"
-import { ArrowLeft, Gavel, Loader2, Store, Tag } from "lucide-react"
+import { usePublicClient, useWriteContract, useAccount } from "wagmi"
+import { ArrowLeft, CheckCircle, Gavel, Loader2, Store, Tag } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { WalletButton } from "@/components/WalletButton"
 import { BidDialog } from "@/components/BidDialog"
 import { type ListingDisplay } from "@/components/ListingCard"
 import { BRAIN_ABI, MARKETPLACE_ABI, getContracts } from "@/lib/contracts"
-import { APP_CHAIN_ID, CHAIN_NAMES } from "@/lib/web3"
+import { APP_CHAIN_ID, CHAIN_NAMES, nativeTokenLabel } from "@/lib/web3"
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000"
 
@@ -30,10 +30,39 @@ export default function ListingDetailPage() {
     }
   }, [tokenIdParam])
 
+  const { address: connectedAddress } = useAccount()
+  const { writeContractAsync } = useWriteContract()
+
   const [listing, setListing] = useState<ListingDisplay | null>(null)
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState("")
   const [bidOpen, setBidOpen] = useState(false)
+  const [accepting, setAccepting] = useState(false)
+  const [acceptError, setAcceptError] = useState("")
+  const [acceptDone, setAcceptDone] = useState(false)
+
+  const tokenLabel = nativeTokenLabel(contracts?.chainId ?? APP_CHAIN_ID)
+
+  const handleAcceptBid = async () => {
+    if (!contracts || !publicClient || !tokenId) return
+    setAccepting(true)
+    setAcceptError("")
+    try {
+      const hash = await writeContractAsync({
+        address: contracts.marketplace,
+        abi: MARKETPLACE_ABI,
+        functionName: "acceptHighestBid",
+        args: [tokenId],
+      })
+      await publicClient.waitForTransactionReceipt({ hash })
+      setAcceptDone(true)
+      fetchListing()
+    } catch (e: unknown) {
+      setAcceptError(e instanceof Error ? e.message.split("\n")[0] : "Transaction failed")
+    } finally {
+      setAccepting(false)
+    }
+  }
 
   const fetchListing = useCallback(async () => {
     if (!contracts) return
@@ -155,9 +184,31 @@ export default function ListingDetailPage() {
                   <p className="text-sm text-gray-500 mt-2 max-w-2xl">{listing.description}</p>
                 )}
               </div>
-              <Button onClick={() => setBidOpen(true)} className="bg-gray-900 hover:bg-gray-700 text-white">
-                <Gavel className="w-4 h-4 mr-2" /> Place Bid
-              </Button>
+              <div className="flex gap-2">
+                {/* Seller: Accept highest bid */}
+                {listing && connectedAddress?.toLowerCase() === listing.seller.toLowerCase() && hasHighestBid && !acceptDone && (
+                  <Button
+                    onClick={handleAcceptBid}
+                    disabled={accepting}
+                    className="bg-green-600 hover:bg-green-700 text-white"
+                  >
+                    {accepting
+                      ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Accepting…</>
+                      : <><CheckCircle className="w-4 h-4 mr-2" /> Accept Bid ({formatEther(listing.highestBidAmount)} {tokenLabel})</>}
+                  </Button>
+                )}
+                {acceptDone && (
+                  <span className="text-sm text-green-600 font-medium flex items-center gap-1.5">
+                    <CheckCircle className="w-4 h-4" /> Sold!
+                  </span>
+                )}
+                {/* Buyer: Place bid (only if not the seller) */}
+                {listing && connectedAddress?.toLowerCase() !== listing.seller.toLowerCase() && (
+                  <Button onClick={() => setBidOpen(true)} className="bg-gray-900 hover:bg-gray-700 text-white">
+                    <Gavel className="w-4 h-4 mr-2" /> Place Bid
+                  </Button>
+                )}
+              </div>
             </div>
 
             {tagList.length > 0 && (
@@ -173,7 +224,7 @@ export default function ListingDetailPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="rounded-lg border border-gray-200 p-4 space-y-3">
                 <h2 className="text-sm font-semibold text-gray-900">Listing</h2>
-                <DetailRow label="Minimum bid" value={`${formatEther(listing.minBid)} 0G`} />
+                <DetailRow label="Minimum bid" value={`${formatEther(listing.minBid)} ${tokenLabel}`} />
                 <DetailRow label="Seller" value={`${listing.seller.slice(0, 6)}...${listing.seller.slice(-4)}`} mono />
                 <DetailRow label="Creator" value={`${listing.creator.slice(0, 6)}...${listing.creator.slice(-4)}`} mono />
                 <DetailRow label="Chain" value={CHAIN_NAMES[contracts.chainId] ?? `Chain ${contracts.chainId}`} />
@@ -183,7 +234,7 @@ export default function ListingDetailPage() {
                 <h2 className="text-sm font-semibold text-gray-900">Bidding</h2>
                 <DetailRow
                   label="Highest bid"
-                  value={hasHighestBid ? `${formatEther(listing.highestBidAmount)} 0G` : "No bids yet"}
+                  value={hasHighestBid ? `${formatEther(listing.highestBidAmount)} ${tokenLabel}` : "No bids yet"}
                 />
                 <DetailRow
                   label="Highest bidder"
@@ -194,6 +245,9 @@ export default function ListingDetailPage() {
                   <Store className="w-3.5 h-3.5 inline mr-1.5" />
                   Bids must be above the current highest amount or the minimum bid.
                 </div>
+                {acceptError && (
+                  <p className="text-xs text-red-500">{acceptError}</p>
+                )}
               </div>
             </div>
           </div>
