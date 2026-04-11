@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
-import { AgentSpec, DEFAULT_MODEL, DEFAULT_POLICY, MODELS, PolicyToggles } from "@/lib/types"
+import { AVAILABLE_TOOLS, AgentSpec, BuiltinToolName, DEFAULT_MODEL, MODELS, PolicyToggles, toolLabel } from "@/lib/types"
 
 // ─── Form state (UI representation of AgentSpec) ──────────────────────────────
 
@@ -21,6 +21,8 @@ export interface FormState {
   outputFormat: "plain" | "bullets" | "json"
   temperature: string
   maxOutputTokens: string
+  requireToolApproval: boolean
+  builtinTools: BuiltinToolName[]
   toolsCode: string
   modelChoice: string
 }
@@ -29,6 +31,7 @@ export const DEFAULT_FORM: FormState = {
   name: "", description: "", tagsInput: "",
   prompt: "", askClarifying: false, refuseToGuess: false,
   outputFormat: "plain", temperature: "", maxOutputTokens: "",
+  requireToolApproval: false, builtinTools: [],
   toolsCode: "", modelChoice: DEFAULT_MODEL,
 }
 
@@ -41,6 +44,7 @@ export function formToSpec(f: FormState): AgentSpec {
     output_format: f.outputFormat,
     temperature: parsedTemp !== undefined && !isNaN(parsedTemp) ? parsedTemp : undefined,
     max_output_tokens: parsedTokens !== undefined && !isNaN(parsedTokens) ? parsedTokens : undefined,
+    require_tool_approval: f.requireToolApproval,
   }
   return {
     name: f.name.trim() || "Unnamed Agent",
@@ -49,6 +53,8 @@ export function formToSpec(f: FormState): AgentSpec {
     prompt: f.prompt.trim() || "You are a helpful assistant.",
     policy,
     model_choice: f.modelChoice,
+    tools: f.builtinTools.map(name => ({ name })),
+    tools_code: f.toolsCode,
   }
 }
 
@@ -63,7 +69,9 @@ export function specToForm(spec: AgentSpec): FormState {
     outputFormat: (spec.policy?.output_format as FormState["outputFormat"]) ?? "plain",
     temperature: spec.policy?.temperature?.toString() ?? "",
     maxOutputTokens: spec.policy?.max_output_tokens?.toString() ?? "",
-    toolsCode: "",
+    requireToolApproval: spec.policy?.require_tool_approval ?? false,
+    builtinTools: (spec.tools ?? []).map(tool => tool.name),
+    toolsCode: spec.tools_code ?? "",
     modelChoice: spec.model_choice || DEFAULT_MODEL,
   }
 }
@@ -134,6 +142,12 @@ export function AgentForm({ form, onChange }: AgentFormProps) {
           checked={form.refuseToGuess}
           onCheckedChange={v => onChange("refuseToGuess", v)}
         />
+        <ToggleRow
+          label="Require tool approval"
+          description="Ask the user to approve web, API, blockchain, and custom tools before the run."
+          checked={form.requireToolApproval}
+          onCheckedChange={v => onChange("requireToolApproval", v)}
+        />
         <Field label="Output format">
           <Select
             value={form.outputFormat}
@@ -171,8 +185,34 @@ export function AgentForm({ form, onChange }: AgentFormProps) {
 
       {/* Tools */}
       <Section title="Tools (Python)">
+        <div className="space-y-2">
+          {AVAILABLE_TOOLS.map(tool => {
+            const enabled = form.builtinTools.includes(tool.name)
+            return (
+              <div key={tool.name} className="flex items-start justify-between gap-4 rounded-md border border-gray-200 px-3 py-2">
+                <div>
+                  <p className="text-sm text-gray-800">{tool.label}</p>
+                  <p className="text-xs text-gray-400 mt-0.5">
+                    {tool.description}
+                    {tool.requiresApproval ? " Approval recommended." : ""}
+                  </p>
+                </div>
+                <Switch
+                  checked={enabled}
+                  onCheckedChange={checked => onChange(
+                    "builtinTools",
+                    checked
+                      ? [...form.builtinTools, tool.name]
+                      : form.builtinTools.filter(name => name !== tool.name)
+                  )}
+                  className="shrink-0 mt-0.5"
+                />
+              </div>
+            )
+          })}
+        </div>
         <p className="text-xs text-gray-400 mb-2">
-          Paste Python function definitions here for future use.
+          Paste Python function definitions here to create custom local tools. Any top-level function becomes callable by the agent.
         </p>
         <Textarea
           placeholder={"def my_tool(input: str) -> str:\n    return input.upper()"}
@@ -181,6 +221,11 @@ export function AgentForm({ form, onChange }: AgentFormProps) {
           rows={5}
           className="font-mono text-xs leading-relaxed"
         />
+        {form.builtinTools.length > 0 && (
+          <p className="text-xs text-gray-400">
+            Enabled: {form.builtinTools.map(toolLabel).join(", ")}
+          </p>
+        )}
       </Section>
 
       <Separator />

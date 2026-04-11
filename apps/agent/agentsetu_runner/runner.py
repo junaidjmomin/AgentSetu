@@ -1,38 +1,48 @@
 """
 ADK agent construction and execution for agentsetu_runner.
 
-This module is responsible for:
-1. Building a fully-configured ADK LlmAgent from an AgentSpec.
-2. Running that agent against a user message using ADK's Runner.
-3. Collecting the final text answer from the event stream.
-
-The 0G inference backend is accessed via LiteLlm using an OpenAI-compatible
-proxy.  All configuration comes from environment variables loaded at import
-time (following the same pattern as test_agent/agent.py).
+This module builds a dynamic ADK agent from an AgentSpec, loads local .env
+configuration, resolves built-in and custom tools, keeps sessions across runs,
+and returns a structured trace of planning/tool activity to the frontend.
 """
 
 from __future__ import annotations
 
+import json
+import inspect
 import logging
 import os
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 import litellm
 from google.adk.agents import LlmAgent
 from google.adk.models.lite_llm import LiteLlm
 from google.adk.runners import Runner
-from google.adk.sessions import InMemorySessionService
 from google.genai.types import Content, Part
 
-from .spec import AgentSpec, RunRequest, RunResponse
+from .session_service import SESSION_SERVICE
+from .spec import AgentSpec, RunRequest, RunResponse, TraceEvent
+from .tools_runtime import resolve_tools
 
 logger = logging.getLogger(__name__)
 
-# ─── Environment / constants ─────────────────────────────────────────────────
+SESSION_HISTORY_KEY = "chat_history"
+MAX_TOOL_STEPS = 4
+
+
+class ToolApprovalRequiredError(RuntimeError):
+    """Raised when a run attempts to enable sensitive tools without approval."""
+
+    def __init__(self, tool_names: list[str]):
+        super().__init__("Tool approval required before running this agent.")
+        self.tool_names = tool_names
+
 
 def _load_env() -> None:
-    """Load .env from repo root — robust BOM-safe manual parser."""
-    # Try several candidate paths: parents[3], parents[2], cwd, cwd parents
+    """Load .env from repo root using a BOM-safe parser."""
+
     candidates = [
         Path(__file__).resolve().parents[3] / ".env",
         Path(__file__).resolve().parents[2] / ".env",
@@ -43,15 +53,16 @@ def _load_env() -> None:
         Path.cwd().parent.parent / ".env",
     ]
     env_path = None
-    for c in candidates:
-        if c.exists():
-            try:
-                text = c.read_text(encoding="utf-8-sig")
-                if "LLM_API_KEY" in text:
-                    env_path = c
-                    break
-            except Exception:
-                continue
+    for candidate in candidates:
+        if not candidate.exists():
+            continue
+        try:
+            text = candidate.read_text(encoding="utf-8-sig")
+        except Exception:
+            continue
+        if "LLM_API_KEY" in text:
+            env_path = candidate
+            break
 
     if env_path is None:
         return
@@ -61,45 +72,37 @@ def _load_env() -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        key = key.strip()
+        key = key.strip().lstrip("\ufeff")
         value = value.strip().strip('"').strip("'")
         if key:
-            os.environ[key] = value  # always override to ensure vars are set
+            os.environ[key] = value
 
 
 _load_env()
+
+if os.getenv("LLM_API_KEY") and not os.getenv("OPENAI_API_KEY"):
+    os.environ["OPENAI_API_KEY"] = os.environ["LLM_API_KEY"]
 
 PROXY_BASE_URL: str = os.getenv(
     "PROXY_BASE_URL",
     "https://compute-network-6.integratenetwork.work/v1/proxy",
 )
-LLM_API_KEY: str = os.getenv("LLM_API_KEY", "")
+LLM_API_KEY: str = os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY", "")
 DEFAULT_MODEL: str = os.getenv(
     "DEFAULT_MODEL",
     "openai/qwen/qwen-2.5-7b-instruct",
 )
 
-# Set API key on litellm module directly (most reliable method across all providers)
 if LLM_API_KEY:
     os.environ["OPENAI_API_KEY"] = LLM_API_KEY
     os.environ["LLM_API_KEY"] = LLM_API_KEY
     litellm.api_key = LLM_API_KEY
     litellm.openai_key = LLM_API_KEY
 
-# ─── Prompt augmentation ─────────────────────────────────────────────────────
 
+def _build_instruction(spec: AgentSpec, has_tools: bool) -> str:
+    """Construct the full instruction string passed to the LlmAgent."""
 
-def _build_instruction(spec: AgentSpec) -> str:
-    """
-    Construct the full system prompt by appending policy-driven instructions
-    to the user-supplied base prompt.
-
-    Takes:
-        spec: The AgentSpec containing the base prompt and policy toggles.
-
-    Returns:
-        A single string to be used as the LlmAgent `instruction` field.
-    """
     parts: list[str] = [spec.prompt.strip()]
 
     if spec.policy.ask_clarifying_questions:
@@ -123,27 +126,16 @@ def _build_instruction(spec: AgentSpec) -> str:
     return "\n\n".join(parts)
 
 
-# ─── Agent construction ───────────────────────────────────────────────────────
+def build_agent(spec: AgentSpec, tools: list[Any]) -> LlmAgent:
+    """Construct an ADK LlmAgent from an AgentSpec and resolved tools."""
 
-
-def build_agent(spec: AgentSpec) -> LlmAgent:
-    """
-    Construct an ADK LlmAgent from an AgentSpec.
-
-    Takes:
-        spec: Fully validated AgentSpec.
-
-    Returns:
-        A configured LlmAgent ready to run.
-    """
-    model_kwargs: dict = {}
+    model_kwargs: dict[str, Any] = {}
     if spec.policy.temperature is not None:
         model_kwargs["temperature"] = spec.policy.temperature
     if spec.policy.max_output_tokens is not None:
         model_kwargs["max_tokens"] = spec.policy.max_output_tokens
 
     selected_model = spec.model_choice.strip() or DEFAULT_MODEL
-
     model = LiteLlm(
         model=selected_model,
         api_base=PROXY_BASE_URL,
@@ -151,57 +143,348 @@ def build_agent(spec: AgentSpec) -> LlmAgent:
         **model_kwargs,
     )
 
-    instruction = _build_instruction(spec)
-
     safe_name = "".join(c if c.isalnum() or c == "_" else "_" for c in spec.name)
     if not safe_name or not safe_name[0].isalpha():
         safe_name = "agent_" + safe_name
 
-    return LlmAgent(
-        name=safe_name,
-        instruction=instruction,
-        model=model,
-    )
+    agent_kwargs: dict[str, Any] = {
+        "name": safe_name,
+        "instruction": _build_instruction(spec, has_tools=bool(tools)),
+        "model": model,
+    }
+    return LlmAgent(**agent_kwargs)
 
 
-# ─── Agent execution ──────────────────────────────────────────────────────────
+def _iso_timestamp(seconds: float) -> str:
+    return datetime.fromtimestamp(seconds, tz=timezone.utc).isoformat()
 
 
-async def run_agent(request: RunRequest) -> RunResponse:
-    """
-    Build an agent from the request spec and run it against the user message.
+def _compact_value(value: Any, *, max_chars: int = 1200) -> Any:
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if isinstance(value, str):
+        return value if len(value) <= max_chars else value[:max_chars] + "..."
 
-    Takes:
-        request: A validated RunRequest containing spec, message, and optional
-                 session_id.
+    try:
+        raw = json.dumps(value, ensure_ascii=True)
+    except TypeError:
+        raw = str(value)
 
-    Returns:
-        A RunResponse with the agent's final answer and the session_id used.
-    """
-    session_id = request.effective_session_id()
-    spec = request.spec
+    if len(raw) <= max_chars:
+        try:
+            return json.loads(raw)
+        except Exception:
+            return raw
+    return raw[:max_chars] + "..."
 
-    logger.info(
-        "run_agent start | session=%s agent=%s model_choice=%s",
-        session_id,
-        spec.name,
-        spec.model_choice,
-    )
 
-    agent = build_agent(spec)
+def _strip_planner_tags(text: str) -> str:
+    return text.strip()
 
-    session_service = InMemorySessionService()
-    await session_service.create_session(
+
+def _trace_from_event(event) -> list[TraceEvent]:
+    traces: list[TraceEvent] = []
+    if not event.content or not event.content.parts:
+        return traces
+
+    ts = _iso_timestamp(event.timestamp)
+    for part in event.content.parts:
+        if part.function_call:
+            traces.append(TraceEvent(
+                ts=ts,
+                event="tool_call",
+                detail={
+                    "name": part.function_call.name,
+                    "args": _compact_value(part.function_call.args),
+                },
+            ))
+            continue
+
+        if part.function_response:
+            traces.append(TraceEvent(
+                ts=ts,
+                event="tool_result",
+                detail={
+                    "name": part.function_response.name,
+                    "response": _compact_value(part.function_response.response),
+                },
+            ))
+            continue
+
+        if not part.text:
+            continue
+
+        text = part.text.strip()
+        if not text:
+            continue
+
+        cleaned = _strip_planner_tags(text)
+        if part.thought:
+            traces.append(TraceEvent(ts=ts, event="reasoning", detail={"text": cleaned[:1000]}))
+        elif event.is_final_response():
+            traces.append(TraceEvent(
+                ts=ts,
+                event="assistant_response",
+                detail={"text": cleaned[:1000]},
+            ))
+
+    return traces
+
+
+def _extract_visible_text(event) -> str:
+    if not event.content or not event.content.parts:
+        return ""
+
+    texts: list[str] = []
+    for part in event.content.parts:
+        if not part.text or part.thought:
+            continue
+        cleaned = _strip_planner_tags(part.text)
+        if cleaned:
+            texts.append(cleaned)
+    return "\n".join(texts).strip()
+
+
+async def _get_or_create_session(session_id: str):
+    session = await SESSION_SERVICE.get_session(
         app_name="agentsetu",
         user_id="user",
         session_id=session_id,
     )
+    if session is not None:
+        return session, False
 
+    session = await SESSION_SERVICE.create_session(
+        app_name="agentsetu",
+        user_id="user",
+        session_id=session_id,
+    )
+    return session, True
+
+
+def _tool_loop_system_prompt(spec: AgentSpec, tool_names: list[str]) -> str:
+    tool_list = "\n".join(f"- {name}" for name in tool_names)
+    output_instruction = "Respond with plain text in final_answer."
+    if spec.policy.output_format == "bullets":
+        output_instruction = "Respond with bullet points in final_answer."
+    elif spec.policy.output_format == "json":
+        output_instruction = "Respond with valid JSON content inside final_answer."
+
+    return "\n\n".join([
+        spec.prompt.strip(),
+        "You are operating in task-execution mode with local tools.",
+        f"Available tools:\n{tool_list}",
+        "Reply with valid JSON only.",
+        "If you need a tool, return: {\"thought\": \"...\", \"action\": {\"tool\": \"tool_name\", \"arguments\": {}}}",
+        "If you are done, return: {\"thought\": \"...\", \"final_answer\": \"...\"}",
+        "Use at most one tool per response. Never invent tool results. Use only the listed tool names.",
+        output_instruction,
+    ])
+
+
+def _extract_json_object(text: str) -> dict[str, Any]:
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.strip("`")
+        cleaned = cleaned.replace("json", "", 1).strip()
+
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        raise ValueError("Model did not return a JSON object.")
+
+    return json.loads(cleaned[start:end + 1])
+
+
+async def _complete_messages(messages: list[dict[str, str]], spec: AgentSpec) -> str:
+    completion_args: dict[str, Any] = {
+        "model": spec.model_choice.strip() or DEFAULT_MODEL,
+        "api_base": PROXY_BASE_URL,
+        "api_key": LLM_API_KEY,
+        "messages": messages,
+        "temperature": spec.policy.temperature if spec.policy.temperature is not None else 0.2,
+    }
+    if spec.policy.max_output_tokens is not None:
+        completion_args["max_tokens"] = spec.policy.max_output_tokens
+
+    response = await litellm.acompletion(**completion_args)
+    message = response.choices[0].message
+    content = getattr(message, "content", "")
+    if isinstance(content, list):
+        return "".join(str(item.get("text", "")) for item in content if isinstance(item, dict))
+    return str(content or "")
+
+
+async def _invoke_tool(func: Any, arguments: dict[str, Any]) -> Any:
+    if inspect.iscoroutinefunction(func):
+        return await func(**arguments)
+    return func(**arguments)
+
+
+async def _run_tool_loop(request: RunRequest, session, resolved_tools) -> RunResponse:
+    spec = request.spec
+    history = session.state.get(SESSION_HISTORY_KEY, [])
+    if not isinstance(history, list):
+        history = []
+
+    trace: list[TraceEvent] = [
+        TraceEvent(
+            ts=datetime.now(timezone.utc).isoformat(),
+            event="session_resumed" if history else "session_started",
+            detail={"session_id": session.id},
+        ),
+        TraceEvent(
+            ts=datetime.now(timezone.utc).isoformat(),
+            event="toolset_loaded",
+            detail={"tools": list(resolved_tools.callables.keys())},
+        ),
+    ]
+
+    messages: list[dict[str, str]] = [{"role": "system", "content": _tool_loop_system_prompt(spec, list(resolved_tools.callables.keys()))}]
+    messages.extend([
+        {"role": str(item.get("role", "assistant")), "content": str(item.get("content", ""))}
+        for item in history[-12:]
+        if isinstance(item, dict)
+    ])
+    messages.append({"role": "user", "content": request.message})
+
+    answer = ""
+
+    for step in range(MAX_TOOL_STEPS):
+        raw_text = await _complete_messages(messages, spec)
+        payload = _extract_json_object(raw_text)
+
+        thought = str(payload.get("thought", "")).strip()
+        if thought:
+            trace.append(TraceEvent(
+                ts=datetime.now(timezone.utc).isoformat(),
+                event="reasoning" if step else "planning",
+                detail={"text": thought[:1000]},
+            ))
+
+        final_answer = str(payload.get("final_answer", "")).strip()
+        if final_answer:
+            answer = final_answer
+            trace.append(TraceEvent(
+                ts=datetime.now(timezone.utc).isoformat(),
+                event="assistant_response",
+                detail={"text": final_answer[:1000]},
+            ))
+            break
+
+        action = payload.get("action")
+        if not isinstance(action, dict):
+            raise ValueError("Model response did not include a valid action or final_answer.")
+
+        tool_name = str(action.get("tool", "")).strip()
+        arguments = action.get("arguments", {})
+        if not isinstance(arguments, dict):
+            arguments = {}
+
+        func = resolved_tools.callables.get(tool_name)
+        if func is None:
+            available_tools = ", ".join(sorted(resolved_tools.callables.keys()))
+            messages.append({"role": "assistant", "content": raw_text})
+            messages.append({"role": "user", "content": f"Tool '{tool_name}' is unavailable. Available tools: {available_tools}. Return valid JSON only."})
+            trace.append(TraceEvent(
+                ts=datetime.now(timezone.utc).isoformat(),
+                event="tool_error",
+                detail={"tool": tool_name, "error": "unknown_tool"},
+            ))
+            continue
+
+        trace.append(TraceEvent(
+            ts=datetime.now(timezone.utc).isoformat(),
+            event="tool_call",
+            detail={"name": tool_name, "args": _compact_value(arguments)},
+        ))
+        result = await _invoke_tool(func, arguments)
+        trace.append(TraceEvent(
+            ts=datetime.now(timezone.utc).isoformat(),
+            event="tool_result",
+            detail={"name": tool_name, "response": _compact_value(result)},
+        ))
+
+        messages.append({"role": "assistant", "content": raw_text})
+        messages.append({
+            "role": "user",
+            "content": (
+                f"Tool result for {tool_name}: {json.dumps(result, ensure_ascii=True)[:4000]}\n"
+                "Continue. If the task is complete, return final_answer."
+            ),
+        })
+
+    if not answer:
+        answer = "I could not finish the task within the allowed tool steps."
+        trace.append(TraceEvent(
+            ts=datetime.now(timezone.utc).isoformat(),
+            event="assistant_response",
+            detail={"text": answer},
+        ))
+
+    updated_history = [
+        *history,
+        {"role": "user", "content": request.message},
+        {"role": "assistant", "content": answer},
+    ][-20:]
+    SESSION_SERVICE.update_session_state(
+        app_name=session.app_name,
+        user_id=session.user_id,
+        session_id=session.id,
+        state_delta={SESSION_HISTORY_KEY: updated_history},
+    )
+
+    return RunResponse(answer=answer, session_id=session.id, trace=trace)
+
+
+async def run_agent(request: RunRequest) -> RunResponse:
+    """Build an agent from the request spec and run it against the user message."""
+
+    session_id = request.effective_session_id()
+    spec = request.spec
+    resolved_tools = resolve_tools(spec)
+
+    if (
+        spec.policy.require_tool_approval
+        and resolved_tools.sensitive_tool_names
+        and not (request.tool_approval and request.tool_approval.approved)
+    ):
+        raise ToolApprovalRequiredError(resolved_tools.sensitive_tool_names)
+
+    logger.info(
+        "run_agent start | session=%s agent=%s model_choice=%s tools=%s",
+        session_id,
+        spec.name,
+        spec.model_choice,
+        ",".join(resolved_tools.enabled_tool_names) or "(none)",
+    )
+
+    session, created_session = await _get_or_create_session(session_id)
+    if resolved_tools.callables:
+        logger.info("run_agent using tool loop | session=%s", session_id)
+        return await _run_tool_loop(request, session, resolved_tools)
+
+    agent = build_agent(spec, [])
     runner = Runner(
         app_name="agentsetu",
         agent=agent,
-        session_service=session_service,
+        session_service=SESSION_SERVICE,
     )
+
+    trace: list[TraceEvent] = [
+        TraceEvent(
+            ts=datetime.now(timezone.utc).isoformat(),
+            event="session_started" if created_session else "session_resumed",
+            detail={"session_id": session_id},
+        )
+    ]
+
+    if resolved_tools.enabled_tool_names:
+        trace.append(TraceEvent(
+            ts=datetime.now(timezone.utc).isoformat(),
+            event="toolset_loaded",
+            detail={"tools": resolved_tools.enabled_tool_names},
+        ))
 
     answer = ""
 
@@ -212,18 +495,23 @@ async def run_agent(request: RunRequest) -> RunResponse:
     )
 
     async for event in runner.run_async(
-        user_id="user",
-        session_id=session_id,
+        user_id=session.user_id,
+        session_id=session.id,
         new_message=Content(role="user", parts=[Part(text=request.message)]),
     ):
-        if event.is_final_response():
-            if event.content and event.content.parts:
-                answer = event.content.parts[0].text or ""
+        if event.partial:
+            continue
+
+        trace.extend(_trace_from_event(event))
+        candidate_answer = _extract_visible_text(event)
+        if candidate_answer:
+            answer = candidate_answer
+
+        if event.is_final_response() and candidate_answer:
             break
 
     if not answer:
         logger.warning("run_agent produced empty answer | session=%s", session_id)
 
     logger.info("run_agent done | session=%s answer_len=%d", session_id, len(answer))
-
-    return RunResponse(answer=answer, session_id=session_id)
+    return RunResponse(answer=answer, session_id=session_id, trace=trace)

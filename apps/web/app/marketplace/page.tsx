@@ -175,7 +175,7 @@ export default function MarketplacePage() {
               {loading ? "Loading listings…" : `${listings.length} active listing${listings.length !== 1 ? "s" : ""}`}
             </p>
           </div>
-          <Button variant="outline" size="sm" onClick={fetchListings} disabled={loading} className="border-purple-200 text-purple-700 hover:bg-purple-50">
+          <Button variant="outline" size="sm" onClick={() => { void fetchListings() }} disabled={loading} className="border-purple-200 text-purple-700 hover:bg-purple-50">
             {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Refresh"}
           </Button>
         </div>

@@ -1,27 +1,25 @@
 """
-agentsetu_runner — FastAPI service entry point.
+agentsetu_runner FastAPI service entry point.
 
 Routes:
-    GET  /health  →  liveness check
-    POST /run     →  run a dynamic ADK agent from a full AgentSpec + message
-
-Start with:
-    cd apps/agent
-    .venv/Scripts/uvicorn agentsetu_runner.main:app --port 8001 --reload
+    GET  /health     -> liveness check
+    GET  /debug-env  -> current env/debug snapshot
+    POST /run        -> run a dynamic ADK agent from a full AgentSpec + message
 """
 
 from __future__ import annotations
 
 import logging
+import os
+from pathlib import Path
 
+import litellm
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .runner import run_agent
+from .runner import ToolApprovalRequiredError, run_agent
 from .spec import RunRequest, RunResponse
-
-# ─── Logging ─────────────────────────────────────────────────────────────────
 
 logging.basicConfig(
     level=logging.INFO,
@@ -29,35 +27,47 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# ─── App ─────────────────────────────────────────────────────────────────────
-
 app = FastAPI(
     title="AgentSetu Runner",
     description="Dynamically constructs and runs ADK agents from AgentSpec payloads.",
-    version="0.1.0",
+    version="0.2.0",
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # tighten to Next.js origin in production
+    allow_origins=["*"],
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
-# ─── Global error handler ─────────────────────────────────────────────────────
+
+@app.exception_handler(ToolApprovalRequiredError)
+async def tool_approval_handler(_request: Request, exc: ToolApprovalRequiredError) -> JSONResponse:
+    return JSONResponse(
+        status_code=409,
+        content={
+            "error": "tool_approval_required",
+            "detail": "Approve tool access for this run before using web, API, blockchain, or custom tools.",
+            "pending_tools": exc.tool_names,
+        },
+    )
+
+
+@app.exception_handler(ValueError)
+async def value_error_handler(_request: Request, exc: ValueError) -> JSONResponse:
+    return JSONResponse(
+        status_code=400,
+        content={"error": "invalid_request", "detail": str(exc)},
+    )
 
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    """Catch-all handler — returns a stable JSON error instead of a 500 HTML page."""
     logger.exception("Unhandled error on %s %s", request.method, request.url.path)
     return JSONResponse(
         status_code=500,
         content={"error": "internal_error", "detail": str(exc)},
     )
-
-
-# ─── Routes ──────────────────────────────────────────────────────────────────
 
 
 @app.get("/health", summary="Liveness check")
@@ -67,43 +77,26 @@ async def health() -> dict[str, str]:
 
 @app.get("/debug-env")
 async def debug_env() -> dict:
-    import os, litellm as ll
-    from pathlib import Path
-    from agentsetu_runner import runner as r
-    runner_file = Path(r.__file__).resolve()
+    from agentsetu_runner import runner as runner_module
+
+    runner_file = Path(runner_module.__file__).resolve()
     candidates = [runner_file.parents[i] / ".env" for i in range(5)]
     cwd_env = Path.cwd() / ".env"
-    found = {str(p): p.exists() for p in candidates + [cwd_env]}
+    found = {str(path): path.exists() for path in candidates + [cwd_env]}
+
     return {
         "OPENAI_API_KEY_set": bool(os.getenv("OPENAI_API_KEY")),
         "LLM_API_KEY_set": bool(os.getenv("LLM_API_KEY")),
         "LLM_KEY_prefix": (os.getenv("LLM_API_KEY") or "")[:12],
-        "litellm_api_key_set": bool(ll.api_key),
+        "litellm_api_key_set": bool(litellm.api_key),
         "runner_file": str(runner_file),
         "cwd": str(Path.cwd()),
         "env_candidates": found,
     }
 
 
-@app.post(
-    "/run",
-    response_model=RunResponse,
-    summary="Run a dynamic ADK agent",
-)
+@app.post("/run", response_model=RunResponse, summary="Run a dynamic ADK agent")
 async def run(request: RunRequest) -> RunResponse:
-    """
-    Accepts a full AgentSpec + user message, constructs an ADK LlmAgent,
-    runs it against the message, and returns the agent's answer.
-
-    Takes (request body):
-        spec       - Full AgentSpec (name, prompt, policy, tools, model_choice).
-        message    - The user message to send to the agent.
-        session_id - Optional session identifier; a UUID is generated if absent.
-
-    Returns:
-        answer     - Final text response from the agent.
-        session_id - The session ID used for this run.
-    """
     logger.info(
         "POST /run | agent=%s session=%s",
         request.spec.name,

@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useCallback, useEffect, useRef, useState } from "react"
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import {
@@ -10,13 +10,21 @@ import { useAccount, useSignMessage } from "wagmi"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { Accordion } from "@/components/ui/accordion"
 import { ReceiptAccordion } from "@/components/ReceiptPanel"
 import { TraceAccordion } from "@/components/TracePanel"
 import { WalletButton } from "@/components/WalletButton"
 import { renderAnswer } from "@/lib/render"
-import { AgentRecord, ChatMessage, MODELS, Receipt, RunRequest, TraceEvent } from "@/lib/types"
+import {
+  agentNeedsToolApproval,
+  AgentRecord,
+  ChatMessage,
+  MODELS,
+  Receipt,
+  RunRequest,
+  TraceEvent,
+  toolLabel,
+} from "@/lib/types"
 import { getAgent, incrementRunStats } from "@/lib/storage"
 
 interface TokenGate {
@@ -24,6 +32,17 @@ interface TokenGate {
   userAddress: string
   signature: string
   nonce: string
+}
+
+function readLocalValue(key: string): string | null {
+  if (typeof window === "undefined") return null
+  return window.localStorage.getItem(key)
+}
+
+function writeLocalValue(key: string, value: string | null) {
+  if (typeof window === "undefined") return
+  if (value) window.localStorage.setItem(key, value)
+  else window.localStorage.removeItem(key)
 }
 
 export default function RunPage() {
@@ -39,26 +58,55 @@ export default function RunPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [inputMessage, setInputMessage] = useState("")
   const [isLoading, setIsLoading] = useState(false)
+  const [sessionId, setSessionId] = useState<string | null>(null)
+  const [toolApprovalGranted, setToolApprovalGranted] = useState(false)
   const [tokenGate, setTokenGate] = useState<TokenGate | null>(null)
   const [isSigning, setIsSigning] = useState(false)
   const [signError, setSignError] = useState("")
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
-  // Whether this agent requires owner-gating
   const requiresGate = !!agent?.onchain?.tokenId
   const isAuthorized = !requiresGate || !!tokenGate
+  const needsToolApproval = !!agent && agentNeedsToolApproval(agent.spec)
+  const enabledToolLabels = useMemo(() => {
+    if (!agent) return []
+    const builtin = (agent.spec.tools ?? []).map(tool => toolLabel(tool.name))
+    return agent.spec.tools_code?.trim() ? [...builtin, "Custom Python tools"] : builtin
+  }, [agent])
+
+  const sessionStorageKey = id ? `agentsetu:run:${id}:session` : ""
+  const approvalStorageKey = sessionStorageKey ? `${sessionStorageKey}:approval` : ""
 
   useEffect(() => {
     if (!id) return
     getAgent(id).then(record => {
-      if (!record) setNotFound(true)
-      else setAgent(record)
+      if (!record) {
+        setNotFound(true)
+        return
+      }
+      setAgent(record)
     })
   }, [id])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [messages, isLoading])
+
+  useEffect(() => {
+    if (!sessionStorageKey) return
+    setSessionId(readLocalValue(sessionStorageKey))
+    setToolApprovalGranted(readLocalValue(approvalStorageKey) === "1")
+  }, [sessionStorageKey, approvalStorageKey])
+
+  useEffect(() => {
+    if (!sessionStorageKey) return
+    writeLocalValue(sessionStorageKey, sessionId)
+  }, [sessionId, sessionStorageKey])
+
+  useEffect(() => {
+    if (!approvalStorageKey) return
+    writeLocalValue(approvalStorageKey, toolApprovalGranted ? "1" : null)
+  }, [approvalStorageKey, toolApprovalGranted])
 
   const handleSignAuth = async () => {
     if (!agent?.onchain || !address) return
@@ -70,15 +118,17 @@ export default function RunPage() {
       const message = `AgentSetu Run Authorization\nTokenId: ${tokenId}\nNonce: ${nonce}`
       const signature = await signMessageAsync({ message })
       setTokenGate({ tokenId, userAddress: address, signature, nonce })
-    } catch (e: unknown) {
-      setSignError(e instanceof Error ? e.message.split("\n")[0] : "Signing failed")
+    } catch (error: unknown) {
+      setSignError(error instanceof Error ? error.message.split("\n")[0] : "Signing failed")
     } finally {
       setIsSigning(false)
     }
   }
 
   const handleSend = useCallback(async () => {
-    if (!inputMessage.trim() || isLoading || !agent) return
+    if (!inputMessage.trim() || isLoading || !agent || !isAuthorized || (needsToolApproval && !toolApprovalGranted)) {
+      return
+    }
 
     const userMsg: ChatMessage = {
       id: crypto.randomUUID(),
@@ -92,21 +142,28 @@ export default function RunPage() {
     setIsLoading(true)
 
     const startTime = Date.now()
-    const sessionId = crypto.randomUUID()
+    const activeSessionId = sessionId ?? crypto.randomUUID()
+    if (!sessionId) setSessionId(activeSessionId)
 
     const traceStart: TraceEvent = {
       ts: new Date().toISOString(),
       event: "request_sent",
-      detail: { agent: agent.spec.name, message_length: userMsg.content.length, model: agent.spec.model_choice },
+      detail: {
+        agent: agent.spec.name,
+        message_length: userMsg.content.length,
+        model: agent.spec.model_choice,
+      },
     }
 
     try {
       const request: RunRequest & { tokenGate?: TokenGate } = {
         spec: agent.spec,
         message: userMsg.content,
-        session_id: sessionId,
+        session_id: activeSessionId,
+        tool_approval: needsToolApproval ? { approved: toolApprovalGranted, scope: "session" } : undefined,
         ...(tokenGate ? { tokenGate } : {}),
       }
+
       const res = await fetch("/api/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -118,18 +175,22 @@ export default function RunPage() {
 
       if (!res.ok) {
         setMessages(prev => [...prev, {
-          id: crypto.randomUUID(), role: "assistant", content: "",
-          timestamp: new Date(), error: data.detail || data.error || "Unknown error",
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: "",
+          timestamp: new Date(),
+          error: data.detail || data.error || "Unknown error",
         }])
         return
       }
 
-      // Update run stats
-      incrementRunStats(agent.id).then(updated => { if (updated) setAgent(updated) })
+      incrementRunStats(agent.id).then(updated => {
+        if (updated) setAgent(updated)
+      })
 
       const receipt: Receipt = {
         sessionId: data.session_id,
-        model: MODELS.find(m => m.value === agent.spec.model_choice)?.label ?? agent.spec.model_choice,
+        model: MODELS.find(model => model.value === agent.spec.model_choice)?.label ?? agent.spec.model_choice,
         outputFormat: agent.spec.policy.output_format,
         responseTimeMs,
         charCount: data.answer.length,
@@ -139,23 +200,34 @@ export default function RunPage() {
       const traceEnd: TraceEvent = {
         ts: new Date().toISOString(),
         event: "response_received",
-        detail: { session_id: data.session_id, answer_length: data.answer.length, response_time_ms: responseTimeMs },
+        detail: {
+          session_id: data.session_id,
+          answer_length: data.answer.length,
+          response_time_ms: responseTimeMs,
+        },
       }
 
+      const backendTrace = Array.isArray(data.trace) ? data.trace : []
       setMessages(prev => [...prev, {
-        id: crypto.randomUUID(), role: "assistant",
-        content: data.answer, timestamp: new Date(),
-        receipt, trace: [traceStart, traceEnd],
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: data.answer,
+        timestamp: new Date(),
+        receipt,
+        trace: [traceStart, ...backendTrace, traceEnd],
       }])
-    } catch (err) {
+    } catch (error) {
       setMessages(prev => [...prev, {
-        id: crypto.randomUUID(), role: "assistant", content: "",
-        timestamp: new Date(), error: err instanceof Error ? err.message : String(err),
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: "",
+        timestamp: new Date(),
+        error: error instanceof Error ? error.message : String(error),
       }])
     } finally {
       setIsLoading(false)
     }
-  }, [inputMessage, isLoading, agent, tokenGate])
+  }, [agent, inputMessage, isAuthorized, isLoading, needsToolApproval, sessionId, tokenGate, toolApprovalGranted])
 
   if (notFound) {
     return (
@@ -183,7 +255,6 @@ export default function RunPage() {
 
   return (
     <div className="flex flex-col h-screen overflow-hidden" style={{ background: "#FAFAFA" }}>
-      {/* Header */}
       <header
         className="h-14 flex items-center justify-between px-5 shrink-0"
         style={{
@@ -202,29 +273,53 @@ export default function RunPage() {
           <span className="text-sm font-semibold text-white truncate max-w-[200px]">{spec.name}</span>
         </div>
         <div className="flex items-center gap-2">
-          <Badge variant="secondary" className="text-xs hidden sm:flex bg-purple-900/30 text-purple-200 border-purple-400/30">{spec.model_choice.split("/").pop()}</Badge>
-          {agent.onchain && <Badge variant="outline" className="text-xs hidden sm:flex gap-1 text-purple-200 border-purple-400/30"><Lock className="w-2.5 h-2.5" />Token #{agent.onchain.tokenId}</Badge>}
+          <Badge variant="secondary" className="text-xs hidden sm:flex bg-purple-900/30 text-purple-200 border-purple-400/30">
+            {spec.model_choice.split("/").pop()}
+          </Badge>
+          {enabledToolLabels.length > 0 && (
+            <Badge variant="outline" className="text-xs hidden sm:flex text-purple-200 border-purple-400/30">
+              {enabledToolLabels.length} tools
+            </Badge>
+          )}
+          {agent.onchain && (
+            <Badge variant="outline" className="text-xs hidden sm:flex gap-1 text-purple-200 border-purple-400/30">
+              <Lock className="w-2.5 h-2.5" /> Token #{agent.onchain.tokenId}
+            </Badge>
+          )}
           <span className="text-xs text-purple-300 hidden sm:block">{stats.runs} run{stats.runs !== 1 ? "s" : ""}</span>
           {messages.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={() => setMessages([])} title="Clear chat" className="text-purple-200 hover:text-white hover:bg-purple-800/30">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setMessages([])
+                setSessionId(null)
+                setToolApprovalGranted(false)
+              }}
+              title="Clear chat"
+              className="text-purple-200 hover:text-white hover:bg-purple-800/30"
+            >
               <RotateCcw className="w-3.5 h-3.5" />
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={() => router.push(`/builder?id=${agent.id}`)} className="border-purple-400/30 text-purple-200 hover:bg-purple-800/30 hover:text-white">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => router.push(`/builder?id=${agent.id}`)}
+            className="border-purple-400/30 text-purple-200 hover:bg-purple-800/30 hover:text-white"
+          >
             <Pencil className="w-3.5 h-3.5 mr-1.5" /> Edit
           </Button>
           <WalletButton />
         </div>
       </header>
 
-      {/* Agent info strip */}
       {spec.description && (
         <div className="px-5 py-2 shrink-0" style={{ background: "#F3E8FF", borderBottom: "1px solid #E9D5FF" }}>
           <p className="text-xs line-clamp-1" style={{ color: "#7C3AED" }}>{spec.description}</p>
         </div>
       )}
 
-      {/* Messages */}
       <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5" style={{ background: "#FFFFFF" }}>
         {messages.length === 0 && !isLoading && (
           <div className="flex flex-col items-center justify-center h-full text-center gap-3 py-16">
@@ -246,7 +341,6 @@ export default function RunPage() {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Ownership gate banner */}
       {requiresGate && !isAuthorized && (
         <div className="px-5 py-3 shrink-0" style={{ borderTop: "1px solid #E9D5FF", background: "#F3E8FF" }}>
           <div className="flex items-center justify-between max-w-4xl mx-auto gap-3">
@@ -257,8 +351,16 @@ export default function RunPage() {
             <div className="flex items-center gap-2">
               {!isConnected && <WalletButton />}
               {isConnected && (
-                <Button size="sm" variant="outline" onClick={handleSignAuth} disabled={isSigning} className="text-xs h-7 border-purple-300 text-purple-700 hover:bg-purple-100">
-                  {isSigning ? <><Loader2 className="w-3 h-3 mr-1.5 animate-spin" /> Signing…</> : <><ShieldCheck className="w-3 h-3 mr-1.5" /> Sign & Authorize</>}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleSignAuth}
+                  disabled={isSigning}
+                  className="text-xs h-7 border-purple-300 text-purple-700 hover:bg-purple-100"
+                >
+                  {isSigning
+                    ? <><Loader2 className="w-3 h-3 mr-1.5 animate-spin" /> Signing...</>
+                    : <><ShieldCheck className="w-3 h-3 mr-1.5" /> Sign & Authorize</>}
                 </Button>
               )}
             </div>
@@ -275,23 +377,49 @@ export default function RunPage() {
         </div>
       )}
 
-      {/* Input */}
+      {needsToolApproval && !toolApprovalGranted && (
+        <div className="px-5 py-3 shrink-0" style={{ borderTop: "1px solid #FDE68A", background: "#FFFBEB" }}>
+          <div className="flex items-center justify-between max-w-4xl mx-auto gap-3">
+            <div className="text-xs text-amber-800">
+              Approve tool access before this agent can use web, API, blockchain, or custom tools.
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setToolApprovalGranted(true)}
+              className="text-xs h-7 border-amber-300 text-amber-800 hover:bg-amber-100"
+            >
+              Approve tools
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="px-5 py-4 shrink-0" style={{ borderTop: "1px solid #EDE9FE", background: "#FAFAFA" }}>
         <div className="flex gap-2 max-w-4xl mx-auto">
           <Textarea
-            placeholder={!isAuthorized ? "Sign to authorize before sending…" : "Send a message…"}
+            placeholder={
+              !isAuthorized
+                ? "Sign to authorize before sending..."
+                : needsToolApproval && !toolApprovalGranted
+                  ? "Approve tool access before sending..."
+                  : "Send a message..."
+            }
             value={inputMessage}
             onChange={e => setInputMessage(e.target.value)}
             onKeyDown={e => {
-              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend() }
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault()
+                handleSend()
+              }
             }}
             rows={2}
             className="resize-none flex-1 focus:border-purple-400 focus:ring-purple-400"
-            disabled={isLoading || !isAuthorized}
+            disabled={isLoading || !isAuthorized || (needsToolApproval && !toolApprovalGranted)}
           />
           <Button
             onClick={handleSend}
-            disabled={isLoading || !inputMessage.trim() || !isAuthorized}
+            disabled={isLoading || !inputMessage.trim() || !isAuthorized || (needsToolApproval && !toolApprovalGranted)}
             className="self-end h-9 w-9 p-0 text-white"
             style={{ background: "#7C3AED" }}
             size="icon"
@@ -304,8 +432,6 @@ export default function RunPage() {
     </div>
   )
 }
-
-// ─── Sub-components ───────────────────────────────────────────────────────────
 
 function MessageBubble({ msg, outputFormat }: { msg: ChatMessage; outputFormat: string }) {
   const isUser = msg.role === "user"
