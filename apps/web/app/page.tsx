@@ -105,7 +105,7 @@ export default function LandingPage() {
           minHeight: "100vh",
           display: "flex",
           flexDirection: "column",
-          justifyContent: "flex-end",
+          justifyContent: "center",
           overflow: "hidden",
         }}
       >
@@ -198,12 +198,13 @@ export default function LandingPage() {
           }} />
         </div>
 
-        {/* Hero Content — Bottom-left overlay */}
+        {/* Hero Content — Centered overlay */}
         <div
           style={{
             position: "relative",
             zIndex: 10,
-            paddingBottom: "80px",
+            paddingTop: "120px",
+            paddingBottom: "160px",
             paddingLeft: "clamp(24px, 5vw, 80px)",
             paddingRight: "clamp(24px, 5vw, 80px)",
             maxWidth: "750px",
@@ -217,10 +218,10 @@ export default function LandingPage() {
               gap: "8px",
               fontSize: "14px",
               fontWeight: 400,
-              color: "#FFFFFF",
-              opacity: 0.85,
+              color: "#0A0A0A",
+              opacity: 0.7,
               borderRadius: "4px",
-              border: "1px solid rgba(255,255,255,0.3)",
+              border: "1px solid rgba(10,10,10,0.2)",
               padding: "2px 8px",
               marginBottom: "24px",
             }}
@@ -231,10 +232,37 @@ export default function LandingPage() {
 
           {/* Hero Headline */}
           <h1 className="text-hero animate-fade-in-up" style={{ marginBottom: "24px" }}>
-            The Blockchain{" "}
+            The <span className="text-wireframe">Blockchain</span>
             <br />
             for AI Agents
           </h1>
+
+          {/* Hidden SVG for wireframe pattern */}
+          <svg width="0" height="0" style={{ position: "absolute" }}>
+            <defs>
+              <pattern id="wireframe-pattern" x="0" y="0" width="40" height="40" patternUnits="userSpaceOnUse">
+                {/* Triangle mesh */}
+                <line x1="0" y1="0" x2="20" y2="40" stroke="rgba(139,92,246,0.5)" strokeWidth="0.8" />
+                <line x1="20" y1="40" x2="40" y2="0" stroke="rgba(139,92,246,0.5)" strokeWidth="0.8" />
+                <line x1="0" y1="0" x2="40" y2="0" stroke="rgba(139,92,246,0.4)" strokeWidth="0.8" />
+                <line x1="0" y1="40" x2="40" y2="40" stroke="rgba(139,92,246,0.3)" strokeWidth="0.8" />
+                <line x1="0" y1="0" x2="0" y2="40" stroke="rgba(139,92,246,0.3)" strokeWidth="0.8" />
+                <line x1="40" y1="0" x2="40" y2="40" stroke="rgba(139,92,246,0.3)" strokeWidth="0.8" />
+                <line x1="20" y1="0" x2="0" y2="40" stroke="rgba(139,92,246,0.35)" strokeWidth="0.6" />
+                <line x1="20" y1="0" x2="40" y2="40" stroke="rgba(139,92,246,0.35)" strokeWidth="0.6" />
+                <line x1="0" y1="20" x2="40" y2="20" stroke="rgba(139,92,246,0.25)" strokeWidth="0.5" />
+                {/* Nodes at intersections */}
+                <circle cx="0" cy="0" r="1.5" fill="rgba(168,85,247,0.7)" />
+                <circle cx="40" cy="0" r="1.5" fill="rgba(168,85,247,0.7)" />
+                <circle cx="20" cy="40" r="1.5" fill="rgba(168,85,247,0.7)" />
+                <circle cx="20" cy="0" r="1.2" fill="rgba(168,85,247,0.5)" />
+                <circle cx="0" cy="40" r="1.5" fill="rgba(168,85,247,0.7)" />
+                <circle cx="40" cy="40" r="1.5" fill="rgba(168,85,247,0.7)" />
+                <circle cx="0" cy="20" r="1" fill="rgba(168,85,247,0.4)" />
+                <circle cx="40" cy="20" r="1" fill="rgba(168,85,247,0.4)" />
+              </pattern>
+            </defs>
+          </svg>
 
           {/* Hero subtitle */}
           <p
@@ -242,7 +270,7 @@ export default function LandingPage() {
             style={{
               fontSize: "18px",
               fontWeight: 400,
-              color: "rgba(255,255,255,0.85)",
+              color: "rgba(10,10,10,0.75)",
               lineHeight: 1.6,
               maxWidth: "560px",
               marginBottom: "32px",

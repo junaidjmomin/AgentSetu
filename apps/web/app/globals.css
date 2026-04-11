@@ -1,6 +1,13 @@
 @import "tailwindcss";
 @plugin "tailwindcss-animate";
 
+/* Prevent Tailwind Preflight from resetting our custom typography */
+@layer base {
+  h1, h2, h3, h4, h5, h6, p, span, div {
+    color: inherit;
+  }
+}
+
 /* ─── ØG.AI Design System ─── */
 
 @theme {
@@ -109,7 +116,32 @@ body {
   font-weight: 700;
   line-height: 0.95;
   letter-spacing: -0.04em;
-  color: #FFFFFF;
+  color: #0A0A0A !important;
+}
+
+/* Wireframe polygon mesh text effect */
+.text-wireframe {
+  position: relative;
+  display: inline-block;
+  color: transparent !important;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cline x1='0' y1='0' x2='20' y2='40' stroke='rgba(100,60,200,0.55)' stroke-width='0.8'/%3E%3Cline x1='20' y1='40' x2='40' y2='0' stroke='rgba(100,60,200,0.55)' stroke-width='0.8'/%3E%3Cline x1='0' y1='0' x2='40' y2='0' stroke='rgba(100,60,200,0.45)' stroke-width='0.8'/%3E%3Cline x1='0' y1='40' x2='40' y2='40' stroke='rgba(100,60,200,0.4)' stroke-width='0.8'/%3E%3Cline x1='0' y1='0' x2='0' y2='40' stroke='rgba(100,60,200,0.4)' stroke-width='0.8'/%3E%3Cline x1='40' y1='0' x2='40' y2='40' stroke='rgba(100,60,200,0.4)' stroke-width='0.8'/%3E%3Cline x1='20' y1='0' x2='0' y2='40' stroke='rgba(100,60,200,0.4)' stroke-width='0.6'/%3E%3Cline x1='20' y1='0' x2='40' y2='40' stroke='rgba(100,60,200,0.4)' stroke-width='0.6'/%3E%3Cline x1='0' y1='20' x2='40' y2='20' stroke='rgba(100,60,200,0.3)' stroke-width='0.5'/%3E%3Ccircle cx='0' cy='0' r='1.8' fill='rgba(139,92,246,0.8)'/%3E%3Ccircle cx='40' cy='0' r='1.8' fill='rgba(139,92,246,0.8)'/%3E%3Ccircle cx='20' cy='40' r='1.8' fill='rgba(139,92,246,0.8)'/%3E%3Ccircle cx='20' cy='0' r='1.4' fill='rgba(139,92,246,0.6)'/%3E%3Ccircle cx='0' cy='40' r='1.8' fill='rgba(139,92,246,0.8)'/%3E%3Ccircle cx='40' cy='40' r='1.8' fill='rgba(139,92,246,0.8)'/%3E%3Ccircle cx='0' cy='20' r='1.2' fill='rgba(139,92,246,0.5)'/%3E%3Ccircle cx='40' cy='20' r='1.2' fill='rgba(139,92,246,0.5)'/%3E%3C/svg%3E");
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 1.5px rgba(100, 60, 200, 0.7);
+  filter: drop-shadow(0 0 8px rgba(139, 92, 246, 0.3));
+  animation: wireframe-shimmer 4s ease-in-out infinite;
+}
+
+@keyframes wireframe-shimmer {
+  0%, 100% {
+    filter: drop-shadow(0 0 8px rgba(139, 92, 246, 0.3));
+    -webkit-text-stroke: 1.5px rgba(100, 60, 200, 0.7);
+  }
+  50% {
+    filter: drop-shadow(0 0 16px rgba(139, 92, 246, 0.5));
+    -webkit-text-stroke: 1.5px rgba(139, 92, 246, 0.9);
+  }
 }
 
 .text-headline {
@@ -118,7 +150,7 @@ body {
   font-weight: 700;
   line-height: 1.0;
   letter-spacing: -0.03em;
-  color: #0A0A0A;
+  color: #0A0A0A !important;
 }
 
 .text-stat-number {
@@ -127,7 +159,7 @@ body {
   font-weight: 400;
   line-height: 1.0;
   letter-spacing: -0.03em;
-  color: #0A0A0A;
+  color: #0A0A0A !important;
 }
 
 .text-stat-label {
@@ -136,7 +168,7 @@ body {
   font-weight: 500;
   line-height: 1.4;
   letter-spacing: 0em;
-  color: #0A0A0A;
+  color: #0A0A0A !important;
 }
 
 .text-stat-sublabel {
@@ -146,7 +178,7 @@ body {
   line-height: 1.4;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #9CA3AF;
+  color: #9CA3AF !important;
 }
 
 .text-eyebrow {
@@ -155,7 +187,7 @@ body {
   font-weight: 500;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #7C3AED;
+  color: #7C3AED !important;
 }
 
 .text-nav-item {
@@ -163,7 +195,7 @@ body {
   font-size: 15px;
   font-weight: 400;
   letter-spacing: 0em;
-  color: #0A0A0A;
+  color: #0A0A0A !important;
 }
 
 .text-brand {
@@ -260,8 +292,8 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #F3E8FF;
-  color: #7C3AED;
+  background: #F3E8FF !important;
+  color: #7C3AED !important;
   border-radius: 999px;
   padding: 4px 12px;
   font-size: 11px;
@@ -273,7 +305,7 @@ body {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #A855F7;
+  background: #A855F7 !important;
 }
 
 /* ─── Container ─── */
