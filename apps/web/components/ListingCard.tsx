@@ -5,6 +5,8 @@ import { formatEther } from "viem"
 import { Tag, Gavel, ArrowRight } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { nativeTokenLabel } from "@/lib/web3"
+import { getContracts } from "@/lib/contracts"
 
 export interface ListingDisplay {
   tokenId: bigint
@@ -26,6 +28,8 @@ interface ListingCardProps {
 
 export function ListingCard({ listing }: ListingCardProps) {
   const hasHighestBid = listing.highestBidder !== "0x0000000000000000000000000000000000000000"
+  const contracts = getContracts()
+  const tokenLabel = nativeTokenLabel(contracts?.chainId ?? 11155111)
   const tagList = listing.tags ? listing.tags.split(",").map(t => t.trim()).filter(Boolean) : []
 
   return (
@@ -58,14 +62,14 @@ export function ListingCard({ listing }: ListingCardProps) {
       <div className="space-y-1 pt-2 mt-2" style={{ borderTop: "1px solid #EDE9FE" }}>
         <div className="flex justify-between text-xs">
           <span className="text-gray-400">Min bid</span>
-          <span className="font-mono text-gray-700">{formatEther(listing.minBid)} 0G</span>
+          <span className="font-mono text-gray-700">{formatEther(listing.minBid)} {tokenLabel}</span>
         </div>
         {hasHighestBid && (
           <div className="flex justify-between text-xs">
             <span className="text-gray-400 flex items-center gap-1">
               <Gavel className="w-3 h-3" /> Highest bid
             </span>
-            <span className="font-mono text-gray-900 font-medium">{formatEther(listing.highestBidAmount)} 0G</span>
+            <span className="font-mono text-gray-900 font-medium">{formatEther(listing.highestBidAmount)} {tokenLabel}</span>
           </div>
         )}
         <div className="flex justify-between text-xs">

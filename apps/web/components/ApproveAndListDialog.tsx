@@ -10,8 +10,8 @@ import { Label } from "@/components/ui/label"
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog"
-import { BRAIN_ABI, MARKETPLACE_ABI } from "@/lib/contracts"
-import { APP_CHAIN_ID } from "@/lib/web3"
+import { BRAIN_ABI, MARKETPLACE_ABI, getContracts } from "@/lib/contracts"
+import { APP_CHAIN_ID, nativeTokenLabel } from "@/lib/web3"
 
 type Step = "idle" | "approving" | "approved" | "listing" | "listed" | "error"
 
@@ -39,6 +39,8 @@ export function ApproveAndListDialog({
   const [errorMsg, setErrorMsg] = useState("")
 
   const tokenIdBig = BigInt(tokenId)
+  const contracts = getContracts()
+  const tokenLabel = nativeTokenLabel(contracts?.chainId ?? chainId ?? APP_CHAIN_ID)
 
   // Check if marketplace is already approved for this token
   const { data: approvedAddress } = useReadContract({
@@ -122,7 +124,7 @@ export function ApproveAndListDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label>Minimum bid (0G) — set to 0 for any bid</Label>
+            <Label>Minimum bid ({tokenLabel}) — set to 0 for any bid</Label>
             <Input
               type="number"
               min="0"

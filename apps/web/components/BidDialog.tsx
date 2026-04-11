@@ -10,8 +10,8 @@ import { Label } from "@/components/ui/label"
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog"
-import { MARKETPLACE_ABI } from "@/lib/contracts"
-import { APP_CHAIN_ID } from "@/lib/web3"
+import { MARKETPLACE_ABI, getContracts } from "@/lib/contracts"
+import { APP_CHAIN_ID, nativeTokenLabel } from "@/lib/web3"
 
 interface BidDialogProps {
   open: boolean
@@ -36,14 +36,17 @@ export function BidDialog({
   const [status, setStatus] = useState<"idle" | "sending" | "confirming" | "done" | "error">("idle")
   const [errorMsg, setErrorMsg] = useState("")
 
+  const contracts = getContracts()
+  const tokenLabel = nativeTokenLabel(contracts?.chainId ?? APP_CHAIN_ID)
+
   const floorBid = currentHighestBid > 0n ? currentHighestBid + 1n : minBid
   const floorEth = formatEther(floorBid)
 
   const handleBid = async () => {
     if (!isConnected || !publicClient) return
     const value = parseEther(amount)
-    if (value < minBid) { setErrorMsg(`Minimum bid is ${formatEther(minBid)} 0G`); return }
-    if (value <= currentHighestBid) { setErrorMsg(`Must exceed current highest bid of ${formatEther(currentHighestBid)} 0G`); return }
+    if (value < minBid) { setErrorMsg(`Minimum bid is ${formatEther(minBid)} ${tokenLabel}`); return }
+    if (value <= currentHighestBid) { setErrorMsg(`Must exceed current highest bid of ${formatEther(currentHighestBid)} ${tokenLabel}`); return }
 
     setStatus("sending")
     setErrorMsg("")
@@ -73,14 +76,14 @@ export function BidDialog({
         <DialogHeader>
           <DialogTitle>Place a Bid</DialogTitle>
           <DialogDescription>
-            Token #{tokenId.toString()} · Minimum: {formatEther(minBid)} 0G
-            {currentHighestBid > 0n && ` · Current highest: ${formatEther(currentHighestBid)} 0G`}
+            Token #{tokenId.toString()} · Minimum: {formatEther(minBid)} {tokenLabel}
+            {currentHighestBid > 0n && ` · Current highest: ${formatEther(currentHighestBid)} ${tokenLabel}`}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <Label>Bid amount (0G)</Label>
+            <Label>Bid amount ({tokenLabel})</Label>
             <Input
               type="number"
               step="0.001"
