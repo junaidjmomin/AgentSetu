@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
-import { Bell } from "lucide-react"
 
 const navItems = [
   { label: "Build", href: "/builder", active: false },
@@ -73,7 +72,7 @@ export default function Navbar() {
             letterSpacing: "-0.02em",
           }}
         >
-          ØG
+          A
         </div>
         <span
           style={{

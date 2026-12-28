@@ -72,7 +72,8 @@ export async function POST(req: NextRequest) {
   }
 
   // Strip tokenGate before forwarding to Python (it doesn't know about it)
-  const { tokenGate: _gate, ...pythonBody } = body
+  const pythonBody = { ...body }
+  delete pythonBody.tokenGate
 
   try {
     const response = await fetch(`${PYTHON_SERVICE_URL}/run`, {

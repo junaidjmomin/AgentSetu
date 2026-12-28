@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
-import { ArrowRight, ArrowUpRight, BookOpen, Github, ChevronRight } from "lucide-react"
+import { ArrowRight, ArrowUpRight, BookOpen, Github } from "lucide-react"
 import Navbar from "@/components/Navbar"
 
 /* ─── Count-Up Animation Component ─── */
@@ -11,10 +11,9 @@ function CountUpNumber({ target, inView }: { target: string; inView: boolean }) 
 
   useEffect(() => {
     if (!inView) return
-    if (target === "∞") { setDisplay("∞"); return }
 
     const match = target.match(/^(\d+(?:\.\d+)?)(.*)$/)
-    if (!match) { setDisplay(target); return }
+    if (!match) return
 
     const num = parseFloat(match[1])
     const suffix = match[2]
@@ -76,17 +75,17 @@ function useInView(threshold = 0.15) {
 
 /* ─── Stats Data ─── */
 const stats = [
-  { number: "28M+", label: "Transactions", sublabel: "PROCESSED ON-CHAIN" },
-  { number: "346K+", label: "AI Agents", sublabel: "DEPLOYED & ACTIVE" },
-  { number: "50TB+", label: "Data Stored", sublabel: "DECENTRALIZED STORAGE" },
-  { number: "∞", label: "Throughput", sublabel: "INFINITE SCALABILITY", isIcon: true },
+  { number: "2", label: "Smart contracts", sublabel: "AGENT REGISTRY AND MARKETPLACE" },
+  { number: "3", label: "Storage backends", sublabel: "LOCAL FILES, REDIS OR BLOB" },
+  { number: "8", label: "Tool steps per run", sublabel: "BOUNDED EXECUTION LOOP" },
+  { number: "1", label: "Agent specification", sublabel: "BUILD, RUN AND MINT" },
 ]
 
 /* ─── Features Data ─── */
 const features = [
   {
     title: "Decentralized AI Compute",
-    description: "Run AI models on a global network of decentralized nodes. No single point of failure, no vendor lock-in.",
+    description: "Run configurable agent specifications through Google ADK and an OpenAI-compatible model endpoint.",
     icon: (
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <rect x="4" y="4" width="16" height="16" rx="2" />
@@ -99,7 +98,7 @@ const features = [
   },
   {
     title: "On-chain Agent Registry",
-    description: "Every AI agent is a verifiable, composable on-chain entity with full transparency and provenance.",
+    description: "Mint selected agent metadata as ERC-721 tokens and inspect ownership through the configured testnet.",
     icon: (
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 2L2 7l10 5 10-5-10-5z" />
@@ -110,7 +109,7 @@ const features = [
   },
   {
     title: "Modular Data Layer",
-    description: "50TB+ of decentralized storage with erasure coding and data availability sampling built in.",
+    description: "Save agent specifications locally, in Upstash Redis, or in Vercel Blob through a common storage interface.",
     icon: (
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <ellipse cx="12" cy="5" rx="9" ry="3" />
@@ -120,8 +119,8 @@ const features = [
     ),
   },
   {
-    title: "Cryptographic Verification",
-    description: "Every inference, every transaction, every trace — cryptographically signed and publicly verifiable.",
+    title: "Visible Execution Traces",
+    description: "Review returned agent traces and approve sensitive tools before enabling them for a run.",
     icon: (
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
@@ -133,15 +132,15 @@ const features = [
 
 /* ─── Ecosystem Partners ─── */
 const partners = [
-  "Google ADK", "0G Labs", "Ethereum", "Polygon", "Chainlink",
-  "Filecoin", "Arweave", "The Graph",
+  "Google ADK", "LiteLLM", "Next.js", "OpenZeppelin",
+  "Hardhat", "Upstash Redis", "Vercel Blob",
 ]
 
 export default function LandingPage() {
-  const statSection = useInView(0.2)
-  const featureSection = useInView(0.1)
-  const ecosystemSection = useInView(0.2)
-  const ctaSection = useInView(0.2)
+  const { ref: statRef, inView: statInView } = useInView(0.2)
+  const { ref: featureRef, inView: featureInView } = useInView(0.1)
+  const { ref: ecosystemRef, inView: ecosystemInView } = useInView(0.2)
+  const { ref: ctaRef, inView: ctaInView } = useInView(0.2)
 
   return (
     <div style={{ minHeight: "100vh", background: "#FFFFFF" }}>
@@ -329,7 +328,7 @@ export default function LandingPage() {
 
           {/* Hero Headline */}
           <h1 className="text-hero animate-fade-in-up" style={{ marginBottom: "24px" }}>
-            The <span className="text-wireframe">Blockchain</span>
+            The <span className="text-wireframe">Workspace</span>
             <br />
             for AI Agents
           </h1>
@@ -374,8 +373,8 @@ export default function LandingPage() {
               letterSpacing: "-0.01em",
             }}
           >
-            The decentralized AI operating system. Build, deploy, and scale
-            autonomous agents with infinite throughput on-chain.
+            Build reusable AI agents, inspect their execution traces, and explore
+            agent ownership through an on-chain marketplace prototype.
           </p>
 
           {/* Hero CTAs */}
@@ -400,7 +399,7 @@ export default function LandingPage() {
       ═══════════════════════════════════════════════ */}
       <section
         id="stats-section"
-        ref={statSection.ref}
+        ref={statRef}
         style={{
           background: "#FFFFFF",
           paddingTop: "96px",
@@ -413,13 +412,13 @@ export default function LandingPage() {
             className="pill-tag"
             style={{
               marginBottom: "32px",
-              opacity: statSection.inView ? 1 : 0,
-              transform: statSection.inView ? "translateY(0)" : "translateY(10px)",
+              opacity: statInView ? 1 : 0,
+              transform: statInView ? "translateY(0)" : "translateY(10px)",
               transition: "all 500ms cubic-bezier(0,0,0.2,1)",
             }}
           >
             <span className="pill-dot" />
-            NETWORK METRICS
+            IMPLEMENTED CAPABILITIES
           </div>
 
           <h2
@@ -427,13 +426,13 @@ export default function LandingPage() {
             style={{
               maxWidth: "700px",
               marginBottom: "64px",
-              opacity: statSection.inView ? 1 : 0,
-              transform: statSection.inView ? "translateY(0)" : "translateY(20px)",
+              opacity: statInView ? 1 : 0,
+              transform: statInView ? "translateY(0)" : "translateY(20px)",
               transition: "all 600ms cubic-bezier(0,0,0.2,1) 100ms",
             }}
           >
-            Built for scale.{" "}
-            <span style={{ color: "#8B5CF6" }}>Proven in production.</span>
+            Build. Run.{" "}
+            <span style={{ color: "#8B5CF6" }}>Inspect and own.</span>
           </h2>
 
           {/* Stats Grid — 2x2 with dividers */}
@@ -455,20 +454,20 @@ export default function LandingPage() {
                   borderRight: i % 2 === 0 ? "1px solid #E5E5E5" : "none",
                   borderBottom: i < 2 ? "1px solid #E5E5E5" : "none",
                   textAlign: "left",
-                  opacity: statSection.inView ? 1 : 0,
-                  transform: statSection.inView ? "translateY(0)" : "translateY(20px)",
+                  opacity: statInView ? 1 : 0,
+                  transform: statInView ? "translateY(0)" : "translateY(20px)",
                   transition: `all 600ms cubic-bezier(0,0,0.2,1) ${200 + i * 100}ms`,
                 }}
               >
                 <div
                   className="text-stat-number"
                   style={{
-                    fontWeight: stat.isIcon ? 300 : 400,
+                    fontWeight: 400,
                     marginBottom: "8px",
-                    animation: statSection.inView ? `count-pop 500ms cubic-bezier(0,0,0.2,1) ${200 + i * 100}ms both` : "none",
+                    animation: statInView ? `count-pop 500ms cubic-bezier(0,0,0.2,1) ${200 + i * 100}ms both` : "none",
                   }}
                 >
-                  <CountUpNumber target={stat.number} inView={statSection.inView} />
+                  <CountUpNumber target={stat.number} inView={statInView} />
                 </div>
                 <div className="text-stat-label">{stat.label}</div>
                 <div className="text-stat-sublabel" style={{ marginTop: "4px" }}>
@@ -485,7 +484,7 @@ export default function LandingPage() {
       ═══════════════════════════════════════════════ */}
       <section
         id="features-section"
-        ref={featureSection.ref}
+        ref={featureRef}
         style={{
           background: "#FAFAFA",
           paddingTop: "96px",
@@ -498,8 +497,8 @@ export default function LandingPage() {
             className="pill-tag"
             style={{
               marginBottom: "32px",
-              opacity: featureSection.inView ? 1 : 0,
-              transform: featureSection.inView ? "translateY(0)" : "translateY(10px)",
+              opacity: featureInView ? 1 : 0,
+              transform: featureInView ? "translateY(0)" : "translateY(10px)",
               transition: "all 500ms cubic-bezier(0,0,0.2,1)",
             }}
           >
@@ -512,8 +511,8 @@ export default function LandingPage() {
             style={{
               maxWidth: "800px",
               marginBottom: "20px",
-              opacity: featureSection.inView ? 1 : 0,
-              transform: featureSection.inView ? "translateY(0)" : "translateY(20px)",
+              opacity: featureInView ? 1 : 0,
+              transform: featureInView ? "translateY(0)" : "translateY(20px)",
               transition: "all 600ms cubic-bezier(0,0,0.2,1) 100ms",
             }}
           >
@@ -529,8 +528,8 @@ export default function LandingPage() {
               maxWidth: "560px",
               marginBottom: "64px",
               letterSpacing: "-0.01em",
-              opacity: featureSection.inView ? 1 : 0,
-              transform: featureSection.inView ? "translateY(0)" : "translateY(15px)",
+              opacity: featureInView ? 1 : 0,
+              transform: featureInView ? "translateY(0)" : "translateY(15px)",
               transition: "all 600ms cubic-bezier(0,0,0.2,1) 200ms",
             }}
           >
@@ -556,8 +555,8 @@ export default function LandingPage() {
                   padding: "36px 32px",
                   transition: "all 250ms cubic-bezier(0.4,0,0.2,1)",
                   cursor: "default",
-                  opacity: featureSection.inView ? 1 : 0,
-                  transform: featureSection.inView ? "translateY(0)" : "translateY(24px)",
+                  opacity: featureInView ? 1 : 0,
+                  transform: featureInView ? "translateY(0)" : "translateY(24px)",
                   transitionDelay: `${300 + i * 80}ms`,
                 }}
                 onMouseEnter={(e) => {
@@ -625,7 +624,7 @@ export default function LandingPage() {
       ═══════════════════════════════════════════════ */}
       <section
         id="ecosystem-section"
-        ref={ecosystemSection.ref}
+        ref={ecosystemRef}
         style={{
           background: "#FFFFFF",
           paddingTop: "96px",
@@ -638,8 +637,8 @@ export default function LandingPage() {
             className="pill-tag"
             style={{
               margin: "0 auto 32px auto",
-              opacity: ecosystemSection.inView ? 1 : 0,
-              transform: ecosystemSection.inView ? "translateY(0)" : "translateY(10px)",
+              opacity: ecosystemInView ? 1 : 0,
+              transform: ecosystemInView ? "translateY(0)" : "translateY(10px)",
               transition: "all 500ms cubic-bezier(0,0,0.2,1)",
             }}
           >
@@ -652,12 +651,12 @@ export default function LandingPage() {
             style={{
               maxWidth: "600px",
               margin: "0 auto 20px auto",
-              opacity: ecosystemSection.inView ? 1 : 0,
-              transform: ecosystemSection.inView ? "translateY(0)" : "translateY(20px)",
+              opacity: ecosystemInView ? 1 : 0,
+              transform: ecosystemInView ? "translateY(0)" : "translateY(20px)",
               transition: "all 600ms cubic-bezier(0,0,0.2,1) 100ms",
             }}
           >
-            Trusted by <span style={{ color: "#8B5CF6" }}>builders.</span>
+            Built with <span style={{ color: "#8B5CF6" }}>practical tools.</span>
           </h2>
 
           <p
@@ -668,12 +667,12 @@ export default function LandingPage() {
               maxWidth: "480px",
               margin: "0 auto 64px auto",
               letterSpacing: "-0.01em",
-              opacity: ecosystemSection.inView ? 1 : 0,
-              transform: ecosystemSection.inView ? "translateY(0)" : "translateY(15px)",
+              opacity: ecosystemInView ? 1 : 0,
+              transform: ecosystemInView ? "translateY(0)" : "translateY(15px)",
               transition: "all 600ms cubic-bezier(0,0,0.2,1) 200ms",
             }}
           >
-            Integrated with the leading protocols and infrastructure providers in the space.
+            Technologies used in the implementation. These names do not imply sponsorship or partnership.
           </p>
 
           {/* Partner logos as badges */}
@@ -702,8 +701,8 @@ export default function LandingPage() {
                   letterSpacing: "-0.01em",
                   transition: "all 250ms ease",
                   cursor: "default",
-                  opacity: ecosystemSection.inView ? 1 : 0,
-                  transform: ecosystemSection.inView ? "scale(1)" : "scale(0.9)",
+                  opacity: ecosystemInView ? 1 : 0,
+                  transform: ecosystemInView ? "scale(1)" : "scale(0.9)",
                   transitionDelay: `${300 + i * 60}ms`,
                 }}
                 onMouseEnter={(e) => {
@@ -729,7 +728,7 @@ export default function LandingPage() {
       ═══════════════════════════════════════════════ */}
       <section
         id="cta-section"
-        ref={ctaSection.ref}
+        ref={ctaRef}
         style={{
           position: "relative",
           overflow: "hidden",
@@ -779,8 +778,8 @@ export default function LandingPage() {
               letterSpacing: "-0.03em",
               color: "#FFFFFF",
               marginBottom: "20px",
-              opacity: ctaSection.inView ? 1 : 0,
-              transform: ctaSection.inView ? "translateY(0)" : "translateY(20px)",
+              opacity: ctaInView ? 1 : 0,
+              transform: ctaInView ? "translateY(0)" : "translateY(20px)",
               transition: "all 600ms cubic-bezier(0,0,0.2,1)",
             }}
           >
@@ -795,8 +794,8 @@ export default function LandingPage() {
               maxWidth: "480px",
               margin: "0 auto 40px auto",
               letterSpacing: "-0.01em",
-              opacity: ctaSection.inView ? 1 : 0,
-              transform: ctaSection.inView ? "translateY(0)" : "translateY(15px)",
+              opacity: ctaInView ? 1 : 0,
+              transform: ctaInView ? "translateY(0)" : "translateY(15px)",
               transition: "all 600ms cubic-bezier(0,0,0.2,1) 100ms",
             }}
           >
@@ -810,8 +809,8 @@ export default function LandingPage() {
               justifyContent: "center",
               gap: "12px",
               flexWrap: "wrap",
-              opacity: ctaSection.inView ? 1 : 0,
-              transform: ctaSection.inView ? "translateY(0)" : "translateY(15px)",
+              opacity: ctaInView ? 1 : 0,
+              transform: ctaInView ? "translateY(0)" : "translateY(15px)",
               transition: "all 600ms cubic-bezier(0,0,0.2,1) 200ms",
             }}
           >
@@ -820,7 +819,7 @@ export default function LandingPage() {
               <ArrowRight size={16} />
             </Link>
             <Link
-              href="https://github.com"
+              href="https://github.com/junaidjmomin/AgentSetu"
               className="btn-hero-secondary"
               target="_blank"
               rel="noopener noreferrer"
@@ -1025,7 +1024,7 @@ export default function LandingPage() {
               color: "#9CA3AF",
             }}
           >
-            <span>© 2026 ØG.AI · AgentSetu. All rights reserved.</span>
+            <span>AgentSetu · Created by Junaid Momin</span>
             <div style={{ display: "flex", gap: "24px" }}>
               <Link
                 href="#"

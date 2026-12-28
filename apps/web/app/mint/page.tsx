@@ -18,7 +18,7 @@ type MintState = "idle" | "sending" | "confirming" | "done" | "error"
 
 export default function MintPage() {
   const contracts = useMemo(() => getContracts(), [])
-  const { address, isConnected } = useAccount()
+  const { isConnected } = useAccount()
   const publicClient = usePublicClient({ chainId: contracts?.chainId ?? APP_CHAIN_ID })
   const { writeContractAsync } = useWriteContract()
 

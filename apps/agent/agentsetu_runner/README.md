@@ -7,7 +7,9 @@ FastAPI service that dynamically constructs and runs ADK agents from a full
 
 ## Requirements
 
-All dependencies are already installed in `apps/agent/.venv`:
+Create a virtual environment and install `apps/agent/requirements.txt`. A local virtual environment is not included in Git.
+
+The runner uses:
 
 - `fastapi`
 - `uvicorn`
@@ -39,12 +41,6 @@ From the repo root:
 ```powershell
 cd apps\agent
 .venv\Scripts\uvicorn agentsetu_runner.main:app --port 8001 --reload
-```
-
-If your shell is one directory above the repo, this also works:
-
-```powershell
-arka\apps\agent\.venv\Scripts\python -m uvicorn agentsetu_runner.main:app --port 8001 --reload
 ```
 
 The service starts on **http://127.0.0.1:8001**.

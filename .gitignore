@@ -1,6 +1,7 @@
 # Environment
 .env
 .env.*
+!.env.example
 
 # Python
 __pycache__/
@@ -39,3 +40,9 @@ node_modules/
 
 # Local app data
 apps/web/.data/
+.data/
+.next/
+artifacts/
+cache/
+coverage/
+typechain-types/

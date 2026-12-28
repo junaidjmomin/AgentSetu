@@ -3,12 +3,12 @@ import "./globals.css"
 import { Providers } from "./providers"
 
 export const metadata: Metadata = {
-  title: "ØG.AI — The Blockchain for AI Agents",
-  description: "Zero Gravity: The decentralized AI operating system. Build, deploy, and scale AI agents on-chain with infinite throughput and modular infrastructure.",
+  title: "AgentSetu — Build, Run and Own AI Agents",
+  description: "A full-stack agent builder, execution workspace and testnet NFT marketplace.",
   keywords: ["AI agents", "blockchain", "decentralized AI", "zero gravity", "0G", "web3", "infrastructure"],
   openGraph: {
-    title: "ØG.AI — The Blockchain for AI Agents",
-    description: "Zero Gravity: The decentralized AI operating system powering the next generation of AI agents.",
+    title: "AgentSetu — Build, Run and Own AI Agents",
+    description: "Build reusable agents, inspect execution traces and explore on-chain agent ownership.",
     type: "website",
   },
 }

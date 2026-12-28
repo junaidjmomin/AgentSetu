@@ -44,7 +44,7 @@ export default defineConfig({
       type: "http",
       chainType: "l1",
       url: "https://evmrpc-testnet.0g.ai",
-      accounts: [process.env.ZEROG_PRIVATE_KEY!],
+      accounts: process.env.ZEROG_PRIVATE_KEY ? [process.env.ZEROG_PRIVATE_KEY] : [],
     },
   },
 });

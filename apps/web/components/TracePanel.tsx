@@ -1,7 +1,7 @@
 "use client"
 
 import { TraceEvent } from "@/lib/types"
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
+import { AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 
 interface TracePanelProps {
   trace: TraceEvent[]

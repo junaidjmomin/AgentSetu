@@ -34,7 +34,7 @@ for candidate in [_repo_root / ".env", _script_dir / ".env", Path.cwd() / ".env"
 llm_key = os.environ.get("LLM_API_KEY", "")
 if llm_key:
     os.environ["OPENAI_API_KEY"] = llm_key
-    print(f"[start_runner] OPENAI_API_KEY set (0G key, prefix: {llm_key[:12]}...)")
+    print("[start_runner] OpenAI-compatible provider key configured")
 else:
     print("[start_runner] WARNING: LLM_API_KEY not found in .env!")
 
@@ -45,4 +45,4 @@ print(f"[start_runner] Model : {model}")
 
 # ── Start uvicorn ─────────────────────────────────────────────────────────────
 import uvicorn
-uvicorn.run("agentsetu_runner.main:app", host="127.0.0.1", port=8006, reload=False)
+uvicorn.run("agentsetu_runner.main:app", host="127.0.0.1", port=8001, reload=False)

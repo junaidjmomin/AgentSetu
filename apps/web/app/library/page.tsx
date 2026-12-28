@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Plus, Search, SlidersHorizontal, Star, Download, Upload, Bot, Cpu, Store } from "lucide-react"
+import { Plus, Search, SlidersHorizontal, Star, Upload, Bot, Cpu, Store } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -45,7 +45,11 @@ export default function LibraryPage() {
   const [listAgentId, setListAgentId] = useState<string | null>(null)
 
   const reload = useCallback(async () => setAgents(await listAgents()), [])
-  useEffect(() => { reload() }, [reload])
+  useEffect(() => {
+    let active = true
+    listAgents().then((items) => { if (active) setAgents(items) })
+    return () => { active = false }
+  }, [])
 
   const filtered = useMemo(() => {
     let list = agents

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import logging
 import os
-from pathlib import Path
 
 import litellm
 from fastapi import FastAPI, Request
@@ -77,21 +76,10 @@ async def health() -> dict[str, str]:
 
 @app.get("/debug-env")
 async def debug_env() -> dict:
-    from agentsetu_runner import runner as runner_module
-
-    runner_file = Path(runner_module.__file__).resolve()
-    candidates = [runner_file.parents[i] / ".env" for i in range(5)]
-    cwd_env = Path.cwd() / ".env"
-    found = {str(path): path.exists() for path in candidates + [cwd_env]}
-
     return {
         "OPENAI_API_KEY_set": bool(os.getenv("OPENAI_API_KEY")),
         "LLM_API_KEY_set": bool(os.getenv("LLM_API_KEY")),
-        "LLM_KEY_prefix": (os.getenv("LLM_API_KEY") or "")[:12],
         "litellm_api_key_set": bool(litellm.api_key),
-        "runner_file": str(runner_file),
-        "cwd": str(Path.cwd()),
-        "env_candidates": found,
     }
 
 
