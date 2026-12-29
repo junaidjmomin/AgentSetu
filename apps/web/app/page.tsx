@@ -819,7 +819,7 @@ export default function LandingPage() {
               <ArrowRight size={16} />
             </Link>
             <Link
-              href="https://github.com/junaidjmomin/AgentSetu"
+              href="https://github.com/junaidjmomin/agentsetu"
               className="btn-hero-secondary"
               target="_blank"
               rel="noopener noreferrer"

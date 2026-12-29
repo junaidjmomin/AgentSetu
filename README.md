@@ -118,4 +118,9 @@ Portfolio preparation checks: frontend lint and production build passed; 15 loca
 - No inference-proof protocol or production-scale decentralized storage system is implemented here.
 - Included deployment addresses are configuration snapshots; redeploy and export addresses for your own environment.
 
-The Solidity contracts retain their SPDX declarations. Third-party libraries retain their respective licenses; no new repository-wide license is assigned by this cleanup.
+## License
+
+Original project code is licensed under the [MIT License](LICENSE), except
+separately licensed components. The contracts toolchain package retains its
+[ISC License](contracts/LICENSE), while Solidity files retain their MIT SPDX
+headers. Third-party libraries, assets and existing notices keep their own terms.
